@@ -10,7 +10,7 @@
   --color-surface: var(--surface);
   --color-surface-elevated: var(--surface-elevated);
   --color-surface-hover: var(--surface-hover);
-  --font-bitcount: var(--font-geist-sans);
+  --font-bitcount: var(--font-bitcount);
   --font-inconsolata: var(--font-geist-mono);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-geist-sans);
@@ -143,6 +143,31 @@
   html {
     @apply font-sans scroll-smooth;
   }
+}
+
+html {
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scrollbar-width: thin;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.16);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.28);
 }
 
 @media print {

@@ -281,9 +281,9 @@ export default function Home() {
           </h1>
 
           <div className="absolute inset-x-0 bottom-24 flex flex-col items-center gap-3 md:bottom-8 [@media(max-height:500px)]:bottom-4">
-            <p className="text-sm text-white/55 [@media(max-height:500px)]:hidden">Encryption stays local.</p>
+           
             <Link href="/auth/login" className={`${PRIMARY} h-14 px-10 text-base`}>
-              Log in to your vault
+              Log in
             </Link>
           </div>
         </div>

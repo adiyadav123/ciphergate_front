@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { MFA_REAUTH_WINDOW_MS } from "@/lib/utils";
+import { isPublicShareRoute } from "@/lib/public-share-routes.mjs";
 
 const isAuthRoute = (pathname = "") => pathname.startsWith("/auth/login") || pathname.startsWith("/auth/mfa");
 
@@ -14,6 +15,8 @@ export function MfaReauthWatcher() {
     if (!pathname || isAuthRoute(pathname)) return;
 
     const evaluateSession = () => {
+      if (isPublicShareRoute(pathname, window.location.search)) return;
+
       const raw = localStorage.getItem("cipher_session");
       if (!raw) return;
 

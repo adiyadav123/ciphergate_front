@@ -140,7 +140,7 @@ class QrDecodeReq(BaseModel):
 
 
 class ChatSendReq(BaseModel):
-    user_id: str
+    user_id: str | None = None
     session_id: str
     content: str
 
@@ -173,7 +173,7 @@ class ChatApprovalReq(BaseModel):
 
 
 class ChatTypingReq(BaseModel):
-    user_id: str
+    user_id: str | None = None
     session_id: str
     is_typing: bool = True
 

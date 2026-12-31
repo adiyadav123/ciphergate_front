@@ -1,18 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { motion } from "framer-motion";
-import { ArrowLeft, KeyRound, ShieldCheck, AlertCircle } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { API_BASE_URL } from "@/lib/env";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Eye, EyeOff, ShieldCheck, AlertCircle, ArrowLeft } from "lucide-react";
+import { API_BASE_URL } from "@/lib/env";
+import { EncryptedText } from "@/components/ui/encrypted-text";
+import VaultRings from "@/components/ui/vault-rings";
+
+/* same glass and pill system as the landing, documentation and login pages */
+const GLASS = "border border-white/15 bg-white/[0.06] backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]";
+const ELEVATED = "border border-white/15 bg-white/[0.08] backdrop-blur-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_20px_50px_-16px_rgba(0,0,0,0.7)]";
+const PILL = "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium transition duration-200 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer disabled:cursor-default disabled:opacity-60";
+const FIELD = "h-14 w-full min-w-0 rounded-full border border-white/10 bg-black/30 px-6 text-base text-white placeholder:text-white/30 transition hover:border-white/25 focus:border-white/60 focus:outline-none";
+const LABEL = "mb-2 block pl-6 text-sm text-white/60";
 
 export default function RecoverPage() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [status, setStatus] = useState(null);
+  const [show, setShow] = useState(false);
   const [formData, setFormData] = useState({
     email: "",
     recoveryKey: "",
@@ -20,12 +27,22 @@ export default function RecoverPage() {
     confirmPassword: "",
   });
 
+  const field = (id, name, format = (v) => v) => ({
+    id,
+    value: formData[name],
+    required: true,
+    onChange: (e) => {
+      setFormData({ ...formData, [name]: format(e.target.value) });
+      setStatus(null);
+    },
+  });
+
   const handleRecover = async (e) => {
     e.preventDefault();
     setStatus(null);
 
     if (formData.newPassword !== formData.confirmPassword) {
-      setStatus({ type: "error", msg: "Passwords do not match." });
+      setStatus({ type: "error", msg: "Passwords don’t match." });
       return;
     }
 
@@ -43,13 +60,11 @@ export default function RecoverPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.detail || "Recovery failed");
+        throw new Error(typeof data.detail === "string" ? data.detail : "Recovery failed.");
       }
 
-      setStatus({ type: "success", msg: "Password reset complete. Redirecting to login..." });
-      setTimeout(() => {
-        router.push("/auth/login");
-      }, 1200);
+      setStatus({ type: "success", msg: "Password reset. Taking you to login…" });
+      setTimeout(() => router.push("/auth/login"), 3000);
     } catch (err) {
       setStatus({ type: "error", msg: err.message || "Recovery failed." });
     } finally {
@@ -57,103 +72,84 @@ export default function RecoverPage() {
     }
   };
 
+  const done = status?.type === "success";
+  const word = done ? "Open" : "Recover";
+
   return (
-    <div className="bg-black min-h-screen w-full flex items-center justify-center text-white font-inconsolata px-6">
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-2xl rounded-[20px] bg-[rgba(20,19,19,0.637)] border border-white/10 p-8"
-      >
-        <h1 className="text-3xl text-primary font-bitcount uppercase flex items-center gap-2">
-          <KeyRound size={20} /> Account Recovery
-        </h1>
-        <p className="mt-3 text-sm text-gray-400">
-          Enter your account email, recovery key, and a new password.
-        </p>
+    <div className="relative z-0 flex min-h-svh flex-col overflow-x-hidden bg-[#080808] font-sans text-white">
+      <div className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(ellipse_60%_65%_at_35%_45%,rgba(255,255,255,0.09),transparent_70%)]" />
 
-        <form onSubmit={handleRecover} className="mt-6 space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="email" className="text-gray-400">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="operator@ciphergate.net"
-              className="h-12 bg-black/40 border-gray-600"
-              value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              required
-            />
+      <header className="flex shrink-0 justify-center px-3 pt-3">
+        <nav className={`flex w-fit items-center gap-1 rounded-full p-1 ${GLASS}`}>
+          <Link href="/" className={`${PILL} font-bitcount !text-xl`}>CipherGate</Link>
+          <Link href="/" className={`${PILL} text-white/60 hover:bg-white/10 hover:text-white`}>Home</Link>
+          <Link href="/documentation" className={`${PILL} text-white/60 hover:bg-white/10 hover:text-white`}>Docs</Link>
+        </nav>
+      </header>
+
+      <main className="grid flex-1 grid-rows-[minmax(18rem,1fr)_auto] landscape:grid-cols-[1.25fr_1fr] landscape:grid-rows-1">
+        <div className="relative flex min-w-0 flex-col items-center px-4 pt-6">
+          <div aria-hidden="true" className="pointer-events-none absolute -left-40 top-1/3 hidden h-80 w-80 rounded-full border-[44px] border-white/[0.05] lg:block" />
+
+          <h1 aria-label="Recover your account" className="font-bitcount text-[clamp(3.5rem,10vw,9rem)] leading-none">
+            <EncryptedText key={word} text={word} revealDelayMs={90} encryptedClassName="text-white/20" revealedClassName="text-white" />
+          </h1>
+          <p className="mt-2 text-lg text-white/60 md:text-2xl">your account</p>
+
+          <div className="relative min-h-[12rem] w-full max-w-3xl flex-1">
+            <div aria-hidden="true" className="absolute bottom-4 left-1/2 h-6 w-1/2 -translate-x-1/2 rounded-[50%] bg-white/15 blur-2xl" />
+            <VaultRings length={formData.recoveryKey.length + formData.newPassword.length} result={status?.type || "idle"} />
           </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="recovery-key" className="text-gray-400">Recovery Key</Label>
-            <Input
-              id="recovery-key"
-              placeholder="ABCD-EFGH-IJKL-MNOP-QRST-UVWX"
-              className="h-12 bg-black/40 border-gray-600 font-mono"
-              value={formData.recoveryKey}
-              onChange={(e) => setFormData({ ...formData, recoveryKey: e.target.value.toUpperCase() })}
-              required
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="new-password" className="text-gray-400">New Password</Label>
-            <Input
-              id="new-password"
-              type="password"
-              placeholder="New password"
-              className="h-12 bg-black/40 border-gray-600"
-              value={formData.newPassword}
-              onChange={(e) => setFormData({ ...formData, newPassword: e.target.value })}
-              required
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="confirm-password" className="text-gray-400">Confirm New Password</Label>
-            <Input
-              id="confirm-password"
-              type="password"
-              placeholder="Repeat new password"
-              className="h-12 bg-black/40 border-gray-600"
-              value={formData.confirmPassword}
-              onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-              required
-            />
-          </div>
-
-          <Button
-            type="submit"
-            disabled={isLoading}
-            className="w-full h-12 bg-primary text-black hover:bg-white rounded-none uppercase tracking-[0.2em] font-bold"
-          >
-            {isLoading ? "Recovering..." : "Reset Password"}
-          </Button>
-        </form>
-
-        {status && (
-          <div
-            className={`mt-5 p-3 border flex items-center gap-2 text-sm ${
-              status.type === "success"
-                ? "bg-green-500/5 border-green-500/25 text-green-400"
-                : "bg-red-500/5 border-red-500/25 text-red-400"
-            }`}
-          >
-            {status.type === "success" ? <ShieldCheck size={18} /> : <AlertCircle size={18} />}
-            <span>{status.msg}</span>
-          </div>
-        )}
-
-        <div className="mt-6 text-center">
-          <button
-            onClick={() => router.push("/auth/login")}
-            className="text-xs uppercase tracking-[0.2em] text-gray-500 hover:text-primary flex items-center justify-center gap-2 w-full"
-          >
-            <ArrowLeft size={14} /> Back to login
-          </button>
         </div>
-      </motion.div>
+
+        <div className="flex min-w-0 items-center justify-center p-3 lg:p-10">
+          <section className={`w-full max-w-md rounded-[36px] p-4 sm:p-6 ${ELEVATED}`}>
+            <p className="px-2 text-sm leading-relaxed text-white/60">
+              Enter your account email, your recovery key and a new password.
+            </p>
+
+            <form onSubmit={handleRecover} className="mt-5 flex flex-col gap-4">
+              <div>
+                <label htmlFor="email" className={LABEL}>Email</label>
+                <input {...field("email", "email")} type="email" autoComplete="email" placeholder="you@example.com" className={FIELD} />
+              </div>
+
+              <div>
+                <label htmlFor="recovery-key" className={LABEL}>Recovery key</label>
+                <input {...field("recovery-key", "recoveryKey", (v) => v.toUpperCase())} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABCD-EFGH-IJKL-MNOP-QRST-UVWX" className={`${FIELD} font-mono !text-sm`} />
+              </div>
+
+              <div>
+                <label htmlFor="new-password" className={LABEL}>New password</label>
+                <div className="relative">
+                  <input {...field("new-password", "newPassword")} type={show ? "text" : "password"} autoComplete="new-password" className={`${FIELD} pr-14`} />
+                  <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Hide password" : "Show password"} className="absolute right-1.5 top-1.5 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-white/50 hover:bg-white/10 hover:text-white">
+                    {show ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="confirm-password" className={LABEL}>Repeat new password</label>
+                <input {...field("confirm-password", "confirmPassword")} type={show ? "text" : "password"} autoComplete="new-password" className={FIELD} />
+              </div>
+
+              <button type="submit" disabled={isLoading || done} className={`${PILL} mt-2 h-14 bg-white !text-base text-neutral-900 hover:bg-white/85`}>
+                {isLoading ? "Resetting…" : "Reset password"}
+              </button>
+            </form>
+
+            <p role="status" className="mt-3 flex min-h-6 items-center justify-center gap-2 text-center text-sm text-white/75">
+              {status && (done ? <ShieldCheck size={16} className="shrink-0" /> : <AlertCircle size={16} className="shrink-0" />)}
+              {status?.msg}
+            </p>
+
+            <Link href="/auth/login" className="mx-auto flex w-fit items-center gap-2 py-2 text-sm text-white/50 hover:text-white">
+              <ArrowLeft size={14} /> Back to login
+            </Link>
+          </section>
+        </div>
+      </main>
     </div>
   );
 }

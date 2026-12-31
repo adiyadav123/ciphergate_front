@@ -28,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { GLASS, MOTION, PILL } from "@/lib/glass";
 import { cn, safeParseSession } from "@/lib/utils";
 
 const navigationGroups = [
@@ -38,6 +39,7 @@ const navigationGroups = [
       { href: "/dashboard/passwords", label: "Password Manager", icon: KeyRound },
       { href: "/dashboard/authenticator", label: "Authenticator", icon: Smartphone },
       { href: "/dashboard/bookmarks", label: "Bookmarks", icon: Bookmark },
+      { href: "/dashboard/notes", label: "Notes", icon: FileText },
     ],
   },
   {
@@ -53,8 +55,6 @@ const navigationGroups = [
     links: [
       { href: "/dashboard/security", label: "Security Guide", icon: ShieldCheck },
       { href: "/research-papers", label: "Research Papers", icon: FileText },
-      { href: "/documentation", label: "Documentation", icon: BookOpen },
-      { href: "/cipher-book", label: "Cipher Book", icon: BookOpen },
     ],
   },
 ];
@@ -81,7 +81,7 @@ function WorkspaceNavigation({ pathname, onNavigate }) {
     <nav aria-label="Workspace navigation" className="space-y-6">
       {navigationGroups.map((group) => (
         <section key={group.label} aria-label={group.label}>
-          <h2 className="mb-2 px-3 text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+          <h2 className="mb-3 px-3 font-mono text-[10px] uppercase tracking-[0.2em] text-white/40">
             {group.label}
           </h2>
           <ul className="space-y-1">
@@ -98,10 +98,8 @@ function WorkspaceNavigation({ pathname, onNavigate }) {
                     aria-current={isActive ? "page" : undefined}
                     onClick={onNavigate}
                     className={cn(
-                      "flex min-h-10 items-center gap-3 rounded-md px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                      isActive
-                        ? "bg-surface-elevated text-foreground"
-                        : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+                      isActive ? PILL.active : PILL.ghost,
+                      "h-11 w-full justify-start gap-3 px-3.5 text-left text-[13px]",
                     )}
                   >
                     <Icon aria-hidden="true" className="size-4 shrink-0" />
@@ -124,14 +122,18 @@ function AccountControl({ email, onLogout, className }) {
         <Button
           type="button"
           variant="ghost"
-          className={cn("w-full justify-start gap-3 px-3 text-left", className)}
+          className={cn(PILL.ghost, "h-11 w-full justify-start gap-3 px-3 text-left", className)}
           aria-label="Account menu"
         >
           <UserRound aria-hidden="true" className="size-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">{email || "Account"}</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" className="w-60">
+      <DropdownMenuContent
+        align="start"
+        side="top"
+        className={`w-60 rounded-[20px] p-2 ${GLASS.overlay}`}
+      >
         {email ? (
           <>
             <div className="px-2 py-1.5">
@@ -186,42 +188,47 @@ export default function DashboardShell({ children }) {
   };
 
   return (
-    <div className="min-h-svh bg-background text-foreground md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-svh flex-col border-r border-border bg-surface px-4 py-5 md:flex">
+    <div className="relative isolate min-h-svh overflow-x-clip bg-[#080808] text-white md:grid md:grid-cols-[17rem_minmax(0,1fr)]">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_72%_65%_at_70%_0%,rgba(255, 255, 255, 0),transparent_68%)]"
+      />
+      <aside
+        className={`sticky top-3 z-20 mx-3 mt-3 hidden h-[calc(100svh-1.5rem)] min-h-0 flex-col rounded-[28px] p-4 md:flex ${GLASS.standard}`}
+      >
         <Link
           href="/dashboard"
-          className="mb-8 flex items-center gap-3 rounded-md px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className={`mb-8 flex items-center gap-3 rounded-full px-2 py-2 text-white ${MOTION.focus}`}
         >
-          <span className="flex size-8 items-center justify-center rounded-md border border-border bg-surface-elevated">
-            <Shield aria-hidden="true" className="size-4" />
-          </span>
-          <span className="font-medium tracking-tight">CipherGate</span>
+         
+          <span className="font-bitcount text-xl tracking-tight">CipherGate</span>
         </Link>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           <WorkspaceNavigation pathname={pathname} />
         </div>
 
-        <div className="mt-4 border-t border-border pt-4">
+        <div className="mt-4 border-t border-white/10 pt-3">
           <AccountControl email={email} onLogout={handleLogout} />
         </div>
       </aside>
 
-      <div className="flex min-h-svh min-w-0 flex-col">
-        <header className="sticky top-0 z-40 border-b border-border bg-background md:hidden">
-          <div className="flex min-h-14 items-center justify-between px-4">
+      <div className="relative z-10 flex min-h-svh min-w-0 flex-col">
+        <header className={`sticky top-3 z-40 mx-3 mt-3 rounded-[24px] md:hidden ${GLASS.elevated}`}>
+          <div className="flex min-h-14 items-center justify-between px-3">
             <Link
               href="/dashboard"
-              className="flex items-center gap-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className={`flex min-h-10 items-center gap-2 rounded-full px-3 text-sm text-white ${MOTION.focus}`}
             >
-              <Shield aria-hidden="true" className="size-4" />
-              CipherGate
+              <Shield aria-hidden="true" className="size-4 text-white/60" />
+              <span className="font-bitcount text-lg">CipherGate</span>
             </Link>
             <Button
               ref={menuButtonRef}
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon"
+              className={PILL.ghost}
               aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
               aria-expanded={mobileOpen}
               aria-controls="mobile-workspace-navigation"
@@ -237,20 +244,20 @@ export default function DashboardShell({ children }) {
           {mobileOpen && (
             <div
               id="mobile-workspace-navigation"
-              className="max-h-[calc(100svh-3.5rem)] overflow-y-auto border-t border-border bg-surface px-4 py-5"
+              className="max-h-[calc(100svh-5rem)] overflow-y-auto border-t border-white/10 px-4 py-5"
             >
               <WorkspaceNavigation
                 pathname={pathname}
                 onNavigate={() => setMobileOpen(false)}
               />
-              <div className="mt-6 border-t border-border pt-4">
+              <div className="mt-6 border-t border-white/10 pt-4">
                 <AccountControl email={email} onLogout={handleLogout} />
               </div>
             </div>
           )}
         </header>
 
-        <main className="mx-auto w-full max-w-screen-2xl min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+        <main className="mx-auto w-full max-w-screen-2xl min-w-0 flex-1 p-4 sm:p-6 xl:p-10">
           {children}
         </main>
       </div>

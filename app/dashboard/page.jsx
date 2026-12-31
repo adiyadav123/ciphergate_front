@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  ArrowUpRight,
+  Bookmark,
   BookOpen,
   Download,
   FileText,
@@ -20,15 +22,12 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingState } from "@/components/ui/loading-state";
 import { StatusIndicator } from "@/components/ui/status-indicator";
-import { PageHeader } from "@/components/dashboard/page-header";
 import { API_BASE_URL } from "@/lib/env";
+import { GLASS, MOTION, PILL } from "@/lib/glass";
 import { fetchVaultData } from "@/lib/vault-client";
 import { getMfaMsRemaining, verifySessionWithMfa } from "@/lib/utils";
 
@@ -111,12 +110,21 @@ function formatRemainingTime(milliseconds) {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
-function OverviewStat({ label, value }) {
+function OverviewStat({ icon: Icon, label, value }) {
   return (
-    <Card>
-      <CardContent className="pt-5">
-        <p className="text-sm text-muted-foreground">{label}</p>
-        <p className="mt-3 font-mono text-3xl font-medium tracking-tight text-foreground">
+    <Card
+      className={`group overflow-hidden rounded-[24px] ${GLASS.standard} ${MOTION.control} hover:-translate-y-0.5 hover:border-white/25`}
+    >
+      <CardContent className="flex min-h-36 flex-col justify-between gap-8 p-5">
+        <div className="flex items-start justify-between gap-3">
+          <p className="pt-1 font-mono text-[10px] uppercase leading-relaxed tracking-[0.14em] text-white/55 sm:text-[11px]">
+            {label}
+          </p>
+          <span className={`flex size-9 shrink-0 items-center justify-center rounded-full ${GLASS.subtle} text-white/65`}>
+            <Icon aria-hidden="true" className="size-4" />
+          </span>
+        </div>
+        <p className="font-bitcount text-4xl leading-none tracking-tight text-white sm:text-5xl">
           {value}
         </p>
       </CardContent>
@@ -239,69 +247,113 @@ export default function DashboardPage() {
     : 0;
 
   return (
-    <div className="space-y-8">
-      <PageHeader
-        title="Overview"
-        description="A clear view of the items in your vault and quick access to your tools."
-        actions={
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleDownloadRecoveryKey}
-            disabled={isDownloading || !session?.user?.id}
-          >
-            <Download aria-hidden="true" className="size-4" />
-            {isDownloading ? "Preparing recovery kit..." : "Download recovery key"}
-          </Button>
-        }
-      />
+    <div className="space-y-10 pb-8">
+      <header className="flex flex-col gap-6 border-b border-white/10 pb-8 sm:flex-row sm:items-end sm:justify-between">
+        <div className="max-w-3xl min-w-0">
+          <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-white/45">
+            CipherGate 
+          </p>
+          <h1 className="mt-4 font-bitcount text-[clamp(2.75rem,6vw,4.5rem)] uppercase leading-[0.92] tracking-tight text-white">
+            Overview
+          </h1>
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/60 sm:text-base">
+            A clear view of the items in your vault and quick access to your tools.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          className={`${PILL.primary} h-12 w-full px-5 text-sm sm:w-auto`}
+          onClick={handleDownloadRecoveryKey}
+          disabled={isDownloading || !session?.user?.id}
+        >
+          <Download aria-hidden="true" className="size-4" />
+          {isDownloading ? "Preparing recovery kit..." : "Download recovery key"}
+        </Button>
+      </header>
 
-      <Card>
-        <CardContent className="flex flex-col gap-4 pt-5 sm:flex-row sm:items-center sm:justify-between">
+      <section
+        aria-label="Account and session"
+        className={`relative overflow-hidden rounded-[28px] p-5 sm:p-6 ${GLASS.standard}`}
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-20 -top-28 size-64 rounded-full border border-white/[0.06]"
+        />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <p className="text-sm text-muted-foreground">Signed in as</p>
-            <p className="mt-1 truncate text-sm font-medium text-foreground">
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/45">
+              Account / session
+            </p>
+            <p className="mt-3 text-xs text-white/50">Signed in as</p>
+            <p className="mt-1 truncate text-sm font-medium text-white sm:text-base">
               {session?.user?.email || "Account email unavailable"}
             </p>
           </div>
-          <StatusIndicator
-            label={
-              mfaRemainingMs > 0
-                ? `MFA re-auth in ${formatRemainingTime(mfaRemainingMs)}`
-                : "MFA re-auth required"
-            }
-            status={mfaRemainingMs > 0 ? "neutral" : "warning"}
-          />
-        </CardContent>
-      </Card>
+          <div className={`flex flex-wrap items-center gap-3 self-start rounded-full px-3 py-2 sm:self-auto ${GLASS.subtle}`}>
+            <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/45">
+              MFA
+            </span>
+            <StatusIndicator
+              label={
+                mfaRemainingMs > 0
+                  ? `Re-auth in ${formatRemainingTime(mfaRemainingMs)}`
+                  : "Re-auth required"
+              }
+              status={mfaRemainingMs > 0 ? "neutral" : "warning"}
+              className="px-3 py-1.5 font-mono text-[10px] tracking-wide"
+            />
+          </div>
+        </div>
+      </section>
 
       {recoveryMessage && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {recoveryMessage}
-        </p>
+        <div
+          role="status"
+          className={`rounded-2xl px-4 py-3 text-sm text-white/75 ${GLASS.subtle}`}
+        >
+          <p>{recoveryMessage}</p>
+        </div>
       )}
 
-      <section aria-labelledby="vault-summary-heading" className="space-y-4">
-        <div>
-          <h2 id="vault-summary-heading" className="text-lg font-medium tracking-tight">
-            Vault contents
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Counts reflect the data returned by your vault.
-          </p>
+      <section aria-labelledby="vault-summary-heading" className="space-y-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/40">
+              01 / vault
+            </p>
+            <h2 id="vault-summary-heading" className="mt-2 font-bitcount text-xl uppercase tracking-wide sm:text-2xl">
+              Vault contents
+            </h2>
+            <p className="mt-2 text-sm text-white/50">
+              Counts reflect the data returned by your vault.
+            </p>
+          </div>
+          {vaultStatus === "ready" && (
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/40">
+              {totalItems} {totalItems === 1 ? "item" : "items"}
+            </p>
+          )}
         </div>
 
-        {vaultStatus === "loading" && <LoadingState label="Loading your vault..." />}
+        {vaultStatus === "loading" && (
+          <LoadingState
+            label="Loading your vault..."
+            className={`rounded-[24px] ${GLASS.subtle}`}
+          />
+        )}
 
         {vaultStatus === "error" && (
           <EmptyState
             icon={AlertCircle}
             title="Vault data unavailable"
             description="Your saved items could not be loaded. Try again to request your vault data."
+            className={`rounded-[28px] border-white/[0.12] ${GLASS.subtle}`}
             action={
               <Button
                 type="button"
                 variant="outline"
+                className={`${PILL.secondary} h-10 px-5`}
                 onClick={() => session?.user?.id && fetchDashboardData(session.user.id)}
               >
                 Try again
@@ -312,11 +364,11 @@ export default function DashboardPage() {
 
         {vaultStatus === "ready" && vaultData && (
           <>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <OverviewStat label="Passwords" value={vaultData.passwords.length} />
-              <OverviewStat label="Authenticator entries" value={vaultData.auths.length} />
-              <OverviewStat label="Bookmarks" value={vaultData.bookmarks.length} />
-              <OverviewStat label="Notes" value={vaultData.notes.length} />
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+              <OverviewStat icon={KeyRound} label="Passwords" value={vaultData.passwords.length} />
+              <OverviewStat icon={Smartphone} label="Authenticator entries" value={vaultData.auths.length} />
+              <OverviewStat icon={Bookmark} label="Bookmarks" value={vaultData.bookmarks.length} />
+              <OverviewStat icon={FileText} label="Notes" value={vaultData.notes.length} />
             </div>
 
             {totalItems === 0 && (
@@ -324,8 +376,9 @@ export default function DashboardPage() {
                 icon={Shield}
                 title="Your vault is empty"
                 description="No saved items were returned for this account. Start by adding a credential or another vault item."
+                className={`rounded-[28px] border-white/[0.12] ${GLASS.subtle}`}
                 action={
-                  <Button asChild variant="outline">
+                  <Button asChild variant="outline" className={`${PILL.secondary} h-10 px-5`}>
                     <Link href="/dashboard/passwords">Open Password Manager</Link>
                   </Button>
                 }
@@ -335,33 +388,40 @@ export default function DashboardPage() {
         )}
       </section>
 
-      <section aria-labelledby="quick-access-heading" className="space-y-4">
+      <section aria-labelledby="quick-access-heading" className="space-y-5">
         <div>
-          <h2 id="quick-access-heading" className="text-lg font-medium tracking-tight">
+          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/40">
+            02 / tools
+          </p>
+          <h2 id="quick-access-heading" className="mt-2 font-bitcount text-xl uppercase tracking-wide sm:text-2xl">
             Quick access
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-2 text-sm text-white/50">
             Open an existing tool or reference.
           </p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {quickLinks.map(({ href, label, description, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              className="group rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              <Card className="h-full transition-colors group-hover:border-muted-foreground/50 group-hover:bg-surface-hover">
-                <CardContent className="flex h-full items-start gap-3 pt-5">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-elevated text-muted-foreground">
-                    <Icon aria-hidden="true" className="size-4" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-foreground">{label}</span>
-                    <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
-                      {description}
+            <Link key={href} href={href} className={`group rounded-[24px] ${MOTION.focus}`}>
+              <Card
+                className={`h-full rounded-[24px] ${GLASS.subtle} ${MOTION.control} group-hover:-translate-y-0.5 group-hover:border-white/20 group-hover:bg-white/[0.05]`}
+              >
+                <CardContent className="flex min-h-[132px] items-start justify-between gap-3 p-5">
+                  <span className="flex min-w-0 items-start gap-3">
+                    <span className={`flex size-10 shrink-0 items-center justify-center rounded-full ${GLASS.standard} text-white/70`}>
+                      <Icon aria-hidden="true" className="size-4" />
+                    </span>
+                    <span className="min-w-0 pt-1">
+                      <span className="block text-sm font-medium text-white">{label}</span>
+                      <span className="mt-1.5 block text-xs leading-relaxed text-white/50">
+                        {description}
+                      </span>
                     </span>
                   </span>
+                  <ArrowUpRight
+                    aria-hidden="true"
+                    className="mt-1 size-4 shrink-0 text-white/30 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                  />
                 </CardContent>
               </Card>
             </Link>
