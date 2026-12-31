@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BookOpen,
+  Bookmark,
   FileText,
   KeyRound,
   LayoutDashboard,
@@ -36,6 +37,7 @@ const navigationGroups = [
       { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
       { href: "/dashboard/passwords", label: "Password Manager", icon: KeyRound },
       { href: "/dashboard/authenticator", label: "Authenticator", icon: Smartphone },
+      { href: "/dashboard/bookmarks", label: "Bookmarks", icon: Bookmark },
     ],
   },
   {
