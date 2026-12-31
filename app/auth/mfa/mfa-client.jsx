@@ -17,11 +17,13 @@ export default function MfaClient() {
 	const [status, setStatus] = useState(null);
 	const searchParams = useSearchParams();
 	const isReauth = searchParams.get("reauth") === "1";
+	const nextPathRaw = searchParams.get("next") || "/dashboard";
+	const nextPath = /^\/(?![\/\\])/.test(nextPathRaw) ? nextPathRaw : "/dashboard";
 
 	useEffect(() => {
 		const raw = localStorage.getItem("cipher_session");
 		if (!raw) {
-			window.location.href = "/auth/login";
+			window.location.href = `/auth/login?next=${encodeURIComponent(nextPath)}`;
 			return;
 		}
 
@@ -30,19 +32,19 @@ export default function MfaClient() {
 			parsed = JSON.parse(raw);
 		} catch {
 			localStorage.removeItem("cipher_session");
-			window.location.href = "/auth/login";
+			window.location.href = `/auth/login?next=${encodeURIComponent(nextPath)}`;
 			return;
 		}
 
 		if (!parsed?.user?.id) {
 			localStorage.removeItem("cipher_session");
-			window.location.href = "/auth/login";
+			window.location.href = `/auth/login?next=${encodeURIComponent(nextPath)}`;
 			return;
 		}
 
 		setSession(parsed);
 		fetchChallenge(parsed.user.id);
-	}, []);
+	}, [nextPath]);
 
 	const fetchChallenge = async (userId) => {
 		setLoading(true);
@@ -86,6 +88,7 @@ export default function MfaClient() {
 				body: JSON.stringify({
 					user_id: session.user.id,
 					code: normalized,
+					is_reauth: isReauth,
 				}),
 			});
 
@@ -103,7 +106,7 @@ export default function MfaClient() {
 
 			setStatus({ type: "success", msg: "MFA verified. Redirecting to vault..." });
 			setTimeout(() => {
-				window.location.href = "/dashboard";
+				window.location.href = nextPath;
 			}, 1000);
 		} catch (err) {
 			setStatus({ type: "error", msg: err.message || "MFA verification failed." });
