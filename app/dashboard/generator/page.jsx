@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { GLASS, PILL } from "@/lib/glass";
 import { API_BASE_URL } from "@/lib/env";
 import { verifySessionWithMfa } from "@/lib/utils";
 import { useRouter } from "next/navigation";
@@ -110,50 +111,81 @@ export default function PasswordGeneratorPage() {
   };
 
   return (
-    <div className="min-h-screen bg-black text-white font-inconsolata">
-      {/* Header */}
-      <div className="border-b border-white/10 bg-[rgba(20,19,19,0.637)] backdrop-blur-xl sticky top-0 z-40">
-        <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
-          <h1 className="text-2xl font-bitcount text-primary uppercase">
+    <div className="mx-auto w-full max-w-5xl space-y-8 pb-8">
+      <header className="flex flex-col gap-6 border-b border-white/10 pb-8 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">
+            Utilities / password tools
+          </p>
+          <h1 className="mt-4 font-bitcount text-[clamp(2.25rem,5vw,3.75rem)] uppercase leading-[0.95] tracking-tight text-white">
             Password Generator
           </h1>
-          <button
-            onClick={() => router.push("/dashboard")}
-            className="flex items-center gap-2 px-3 py-2 text-xs uppercase tracking-[0.2em] hover:text-primary transition-colors cursor-pointer"
-          >
-            <ArrowLeft size={16} /> Back
-          </button>
-        </div>
-      </div>
-
-      {/* Content */}
-      <div className="max-w-4xl mx-auto px-6 py-12">
-        {/* Input Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8 border border-white/10 bg-[rgba(20,19,19,0.637)] p-6 rounded-xl"
-        >
-         
-          <h2 className="text-lg font-bitcount uppercase mb-3 text-gray-300">Base String</h2>
-          <p className="text-xs text-gray-500 mb-4">
-            Enter a word or phrase, and we'll generate secure password variants
-            from it.
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/55">
+            Shape a phrase into secure password variations with controls you choose.
           </p>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          className={`${PILL.ghost} h-11 shrink-0 px-4`}
+          onClick={() => router.push("/dashboard")}
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          Overview
+        </Button>
+      </header>
+
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        className={`rounded-[28px] p-5 sm:p-7 ${GLASS.elevated}`}
+      >
+        <div className="mb-6">
+          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/40">
+            Configure
+          </p>
+          <h2 className="mt-2 flex items-center gap-2 font-bitcount text-xl uppercase text-white sm:text-2xl">
+            <Sparkles aria-hidden="true" className="size-4 text-white/60" />
+            Build a password
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-white/50">
+            Choose a base phrase, length, and character rules before generating.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <Label
+            htmlFor="password-base-string"
+            className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/55"
+          >
+            Base phrase
+          </Label>
           <Input
+            id="password-base-string"
             placeholder="e.g., mysecureword"
             value={baseString}
             onChange={(e) => setBaseString(e.target.value)}
-            className="bg-black/40 border-gray-600 mb-4"
+            className="h-12 rounded-full border-white/10 bg-black/30 px-5 text-sm placeholder:text-white/30 focus-visible:border-white/35 focus-visible:ring-white/20"
           />
+        </div>
 
-          {/* Parameters */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 p-4 border border-white/10 rounded-lg bg-black/20">
-            <div className="space-y-1">
-              <Label className="text-xs uppercase tracking-[0.2em] text-gray-400">
-                Length: {params.length}
+        <div className={`mt-5 grid gap-5 rounded-[24px] p-4 sm:p-5 md:grid-cols-[0.8fr_1.2fr] ${GLASS.subtle}`}>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <Label
+                htmlFor="password-length"
+                className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/55"
+              >
+                Password length
               </Label>
+              <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-mono text-xs text-white/75">
+                {params.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="font-mono text-[10px] text-white/35">08</span>
               <input
+                id="password-length"
                 type="range"
                 min="8"
                 max="32"
@@ -161,12 +193,18 @@ export default function PasswordGeneratorPage() {
                 onChange={(e) =>
                   setParams({ ...params, length: parseInt(e.target.value) })
                 }
-                className="w-full"
+                aria-label="Password length"
+                className="w-full accent-white"
               />
+              <span className="font-mono text-[10px] text-white/35">32</span>
             </div>
+            <p className="text-xs leading-relaxed text-white/40">
+              Select a length from 8 to 32 characters.
+            </p>
+          </div>
 
-            <div className="space-y-2">
-              <label className="flex items-center gap-2 text-xs cursor-pointer">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 text-xs text-white/70 transition-colors hover:border-white/[0.18] hover:bg-white/[0.05]">
                 <input
                   type="checkbox"
                   checked={params.includeUppercase}
@@ -176,13 +214,11 @@ export default function PasswordGeneratorPage() {
                       includeUppercase: e.target.checked,
                     })
                   }
-                  className="w-4 h-4"
+                  className="size-4 shrink-0 accent-white"
                 />
-                <span className="uppercase tracking-widest">
-                  Include Uppercase
-                </span>
-              </label>
-              <label className="flex items-center gap-2 text-xs cursor-pointer">
+                <span>Include uppercase</span>
+            </label>
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 text-xs text-white/70 transition-colors hover:border-white/[0.18] hover:bg-white/[0.05]">
                 <input
                   type="checkbox"
                   checked={params.includeNumbers}
@@ -192,11 +228,11 @@ export default function PasswordGeneratorPage() {
                       includeNumbers: e.target.checked,
                     })
                   }
-                  className="w-4 h-4"
+                  className="size-4 shrink-0 accent-white"
                 />
-                <span className="uppercase tracking-widest">Include Numbers</span>
-              </label>
-              <label className="flex items-center gap-2 text-xs cursor-pointer">
+                <span>Include numbers</span>
+            </label>
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 text-xs text-white/70 transition-colors hover:border-white/[0.18] hover:bg-white/[0.05]">
                 <input
                   type="checkbox"
                   checked={params.includeSpecial}
@@ -206,13 +242,11 @@ export default function PasswordGeneratorPage() {
                       includeSpecial: e.target.checked,
                     })
                   }
-                  className="w-4 h-4"
+                  className="size-4 shrink-0 accent-white"
                 />
-                <span className="uppercase tracking-widest">
-                  Include Special Chars
-                </span>
-              </label>
-              <label className="flex items-center gap-2 text-xs cursor-pointer">
+                <span>Include special characters</span>
+            </label>
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 text-xs text-white/70 transition-colors hover:border-white/[0.18] hover:bg-white/[0.05]">
                 <input
                   type="checkbox"
                   checked={params.excludeAmbiguous}
@@ -222,111 +256,125 @@ export default function PasswordGeneratorPage() {
                       excludeAmbiguous: e.target.checked,
                     })
                   }
-                  className="w-4 h-4"
+                  className="size-4 shrink-0 accent-white"
                 />
-                <span className="uppercase tracking-widest">
-                  Exclude Ambiguous (i, l, O, 0)
-                </span>
-              </label>
-            </div>
+                <span>Exclude ambiguous characters (i, l, O, 0)</span>
+            </label>
           </div>
+        </div>
 
-          <Button
-            onClick={generateVariants}
-            disabled={!baseString.trim() || isGenerating}
-            className="w-full bg-primary text-black hover:bg-white  uppercase tracking-[0.2em] font-bold h-12 rounded-[10px] cursor-pointer"
+        <Button
+          type="button"
+          onClick={generateVariants}
+          disabled={!baseString.trim() || isGenerating}
+          className={`${PILL.primary} mt-5 h-11 w-full px-5`}
+        >
+          <Sparkles aria-hidden="true" className="size-4" />
+          {isGenerating ? "Generating..." : "Generate variants"}
+        </Button>
+
+        {status && (
+          <div
+            role="status"
+            className={`mt-4 flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm ${
+              status.type === "success"
+                ? "border-emerald-300/20 bg-emerald-300/[0.05] text-emerald-100"
+                : "border-red-300/20 bg-red-300/[0.05] text-red-100"
+            }`}
           >
-            {isGenerating ? "Generating..." : "Generate Variants"}
-          </Button>
+            {status.type === "error" && (
+              <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+            )}
+            <span>{status.msg}</span>
+          </div>
+        )}
+      </motion.section>
 
-          {status && (
-            <div
-              className={`mt-4 p-3 border text-xs uppercase tracking-[0.15em] flex items-center gap-2 ${
-                status.type === "success"
-                  ? "border-green-500/30 bg-green-500/5 text-green-400"
-                  : "border-red-500/30 bg-red-500/5 text-red-400"
-              }`}
+      {showVariants && variants.length > 0 && (
+        <motion.section
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="space-y-4"
+          aria-labelledby="password-variants-heading"
+        >
+          <div className="border-b border-white/10 pb-4">
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/40">
+              Generated output
+            </p>
+            <h2
+              id="password-variants-heading"
+              className="mt-2 font-bitcount text-xl uppercase text-white sm:text-2xl"
             >
-              {status.type === "error" && <AlertCircle size={14} />}
-              <span>{status.msg}</span>
-            </div>
-          )}
-        </motion.div>
-
-        {/* Variants Display */}
-        {showVariants && variants.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
-            <h2 className="text-lg font-bitcount uppercase mb-4 text-gray-300">
               Password Variants
             </h2>
+          </div>
 
-            <div className="space-y-3">
-              {variants.map((variant) => (
-                <motion.div
-                  key={variant.id}
-                  layout
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: variant.id * 0.1 }}
-                  className="p-4 border border-white/10 bg-[rgba(20,19,19,0.637)] rounded-lg group hover:border-primary/30 transition-all"
-                >
-                  <div className="flex items-center justify-between gap-4 flex-wrap">
-                    <div className="flex-1 min-w-0">
-                      <p className="font-mono text-sm break-all text-gray-300 mb-1">
-                        {variant.password}
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        Strength:{" "}
-                        <span
-                          className={
-                            variant.strength === "Strong"
-                              ? "text-green-400"
-                              : variant.strength === "Good"
-                              ? "text-yellow-400"
-                              : "text-orange-400"
-                          }
-                        >
-                          {variant.strength}
-                        </span>
-                      </p>
-                    </div>
-
-                    <div className="flex gap-2">
-                      <motion.button
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                        onClick={() => shuffleVariant(variant.id)}
-                        disabled={shufflingId === variant.id}
-                        className="p-2 border border-white/10 hover:border-primary/30 hover:bg-primary/5 rounded-none transition-all"
-                        title="Shuffle this password"
+          <div className="space-y-3">
+            {variants.map((variant) => (
+              <motion.article
+                key={variant.id}
+                layout
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: variant.id * 0.1 }}
+                className={`rounded-[24px] p-5 sm:p-6 ${GLASS.standard}`}
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <p className="break-all font-mono text-sm leading-relaxed text-white/85">
+                      {variant.password}
+                    </p>
+                    <p className="mt-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-white/40">
+                      Strength
+                      <span
+                        className={
+                          variant.strength === "Strong"
+                            ? "text-white/85"
+                            : variant.strength === "Good"
+                              ? "text-white/65"
+                              : "text-white/45"
+                        }
                       >
-                        <RotateCw size={16} className={shufflingId === variant.id ? "animate-spin" : ""} />
-                      </motion.button>
-
-                      <motion.button
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                        onClick={() => copyPassword(variant.password)}
-                        className="p-2 border border-white/10 hover:border-primary/30 hover:bg-primary/5 rounded-none transition-all"
-                        title="Copy password"
-                      >
-                        {copiedId === variant.password ? (
-                          <Check size={16} className="text-green-400" />
-                        ) : (
-                          <Copy size={16} />
-                        )}
-                      </motion.button>
-                    </div>
+                        {variant.strength}
+                      </span>
+                    </p>
                   </div>
-                </motion.div>
-              ))}
-            </div>
-          </motion.div>
-        )}
-      </div>
+
+                  <div className="flex items-center gap-2 self-end sm:self-center">
+                    <button
+                      type="button"
+                      onClick={() => shuffleVariant(variant.id)}
+                      disabled={shufflingId === variant.id}
+                      className={`${PILL.subtle} ${PILL.icon}`}
+                      title="Shuffle this password"
+                      aria-label={`Shuffle password variant ${variant.id + 1}`}
+                    >
+                      <RotateCw
+                        aria-hidden="true"
+                        className={`size-4 ${shufflingId === variant.id ? "animate-spin motion-reduce:animate-none" : ""}`}
+                      />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => copyPassword(variant.password)}
+                      className={`${PILL.subtle} ${PILL.icon}`}
+                      title="Copy password"
+                      aria-label={`Copy password variant ${variant.id + 1}`}
+                    >
+                      {copiedId === variant.password ? (
+                        <Check aria-hidden="true" className="size-4" />
+                      ) : (
+                        <Copy aria-hidden="true" className="size-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </motion.article>
+            ))}
+          </div>
+        </motion.section>
+      )}
     </div>
   );
 }

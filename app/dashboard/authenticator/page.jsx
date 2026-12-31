@@ -19,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -27,6 +28,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { API_BASE_URL } from "@/lib/env";
+import { GLASS, PILL } from "@/lib/glass";
 import { verifySessionWithMfa } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 
@@ -284,8 +286,11 @@ export default function AuthenticatorPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-black text-white font-inconsolata flex items-center justify-center">
-        <p className="text-sm uppercase tracking-[0.2em] text-gray-400">
+      <div
+        role="status"
+        className={`flex min-h-72 items-center justify-center gap-3 rounded-[28px] text-white/55 ${GLASS.subtle}`}
+      >
+        <p className="font-mono text-[10px] uppercase tracking-[0.2em]">
           Loading authenticators...
         </p>
       </div>
@@ -293,74 +298,96 @@ export default function AuthenticatorPage() {
   }
 
   return (
-    <div className="min-h-screen bg-black text-white font-inconsolata">
-      {/* Header */}
-      <div className="border-b border-white/10 bg-[rgba(20,19,19,0.637)] backdrop-blur-xl sticky top-0 z-40">
-        <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
-          <h1 className="text-2xl font-bitcount text-primary uppercase">
-            Authenticators
+    <div className="mx-auto w-full max-w-5xl space-y-8 pb-8">
+      <header className="flex flex-col gap-6 border-b border-white/10 pb-8 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">
+            Workspace / verification
+          </p>
+          <h1 className="mt-4 font-bitcount text-[clamp(2.25rem,5vw,3.75rem)] uppercase leading-[0.95] tracking-tight text-white">
+            Authenticator
           </h1>
-          <button
-            onClick={() => router.push("/dashboard")}
-            className="flex items-center gap-2 px-3 py-2 text-xs uppercase tracking-[0.2em] hover:text-primary transition-colors cursor-pointer"
-          >
-            <ArrowLeft size={16} /> Back
-          </button>
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/55">
+            Manage your one-time codes, setup seeds, and QR enrollment.
+          </p>
         </div>
-      </div>
+        <Button
+          type="button"
+          variant="ghost"
+          className={`${PILL.ghost} h-11 shrink-0 px-4`}
+          onClick={() => router.push("/dashboard")}
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          Overview
+        </Button>
+      </header>
 
-      {/* Content */}
-      <div className="max-w-4xl mx-auto px-6 py-12">
-        {/* Action Button */}
-        <div className="mb-8 flex gap-3">
-          <Button
-            onClick={() => setShowAdd(!showAdd)}
-            className="bg-primary text-black hover:bg-white rounded-[5px] uppercase tracking-[0.2em] font-bold flex items-center gap-2 cursor-pointer"
-          >
-            <Plus size={16} /> Add Authenticator
-          </Button>
-        </div>
+      <section aria-label="Authenticator actions">
+        <Button
+          onClick={() => setShowAdd(!showAdd)}
+          className={`${PILL.primary} h-11 px-5`}
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          Add authenticator
+        </Button>
+      </section>
 
-        {/* Add Form */}
         <AnimatePresence>
           {showAdd && (
             <motion.div
               initial={{ opacity: 0, y: -20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -20 }}
-              className="mb-8 p-6 border border-white/10 bg-[rgba(20,19,19,0.637)] rounded-lg"
+              className={`rounded-[28px] p-5 sm:p-7 ${GLASS.elevated}`}
             >
+              <div className="mb-6">
+                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/40">
+                  Enrollment
+                </p>
+                <h2 className="mt-2 font-bitcount text-xl uppercase text-white sm:text-2xl">
+                  Add an authenticator
+                </h2>
+              </div>
               <form onSubmit={handleAddAuthenticator} className="space-y-4">
                 <div className="space-y-2">
-                  <Label className="text-xs uppercase tracking-[0.2em] text-gray-400">
-                    Live QR Scanner (Camera)
+                  <Label className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/55">
+                    Scan setup QR
                   </Label>
                   <Button
                     type="button"
                     onClick={startScanner}
-                    className="w-full border border-dashed border-primary/40 bg-primary/5 hover:bg-primary/10 text-primary rounded-none uppercase tracking-[0.2em] cursor-pointer"
+                    variant="outline"
+                    className={`${PILL.secondary} h-11 w-full px-5`}
                   >
-                    <Camera size={14} className="mr-2" /> Start Scanner
+                    <Camera aria-hidden="true" className="size-4" />
+                    Start camera scanner
                   </Button>
-                  <p className="text-xs text-gray-500">Use your camera to scan authenticator QR and auto-fill setup fields instantly.</p>
+                  <p className="text-xs leading-relaxed text-white/45">
+                    Scan an authenticator QR code to fill the setup fields.
+                  </p>
                 </div>
 
                 {scanStatus && (
                   <div
-                    className={`p-3 border text-xs uppercase tracking-[0.15em] flex items-center gap-2 ${
+                    role="status"
+                    className={`flex items-center gap-2 rounded-2xl border px-4 py-3 text-xs ${
                       scanStatus.type === "success"
-                        ? "border-green-500/30 bg-green-500/5 text-green-400"
-                        : "border-red-500/30 bg-red-500/5 text-red-400"
+                        ? "border-emerald-300/20 bg-emerald-300/[0.05] text-emerald-100"
+                        : "border-red-300/20 bg-red-300/[0.05] text-red-100"
                     }`}
                   >
-                    {scanStatus.type === "error" && <AlertCircle size={14} />}
+                    {scanStatus.type === "error" ? (
+                      <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+                    ) : (
+                      <Check aria-hidden="true" className="size-4 shrink-0" />
+                    )}
                     <span>{scanStatus.msg}</span>
                   </div>
                 )}
 
                 <div className="space-y-2">
-                  <Label className="text-xs uppercase tracking-[0.2em] text-gray-400">
-                    Service/Issuer
+                  <Label className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/55">
+                    Service / issuer
                   </Label>
                   <Input
                     placeholder="e.g., Google, GitHub, AWS"
@@ -371,14 +398,14 @@ export default function AuthenticatorPage() {
                         issuer: e.target.value,
                       })
                     }
-                    className="bg-black/40 border-gray-600"
+                    className="h-12 rounded-full border-white/10 bg-black/30 px-5 text-sm placeholder:text-white/30 focus-visible:border-white/35 focus-visible:ring-white/20"
                     required
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <Label className="text-xs uppercase tracking-[0.2em] text-gray-400">
-                    Account Name (Email/User)
+                  <Label className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/55">
+                    Account name
                   </Label>
                   <Input
                     placeholder="user@example.com"
@@ -389,13 +416,13 @@ export default function AuthenticatorPage() {
                         account_name: e.target.value,
                       })
                     }
-                    className="bg-black/40 border-gray-600"
+                    className="h-12 rounded-full border-white/10 bg-black/30 px-5 text-sm placeholder:text-white/30 focus-visible:border-white/35 focus-visible:ring-white/20"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <Label className="text-xs uppercase tracking-[0.2em] text-gray-400">
-                    Secret Key (Base32)
+                  <Label className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/55">
+                    Secret key / Base32
                   </Label>
                   <Input
                     placeholder="Paste your secret key here"
@@ -406,25 +433,26 @@ export default function AuthenticatorPage() {
                         secret_key: e.target.value,
                       })
                     }
-                    className="bg-black/40 border-gray-600 font-mono"
+                    className="h-12 rounded-full border-white/10 bg-black/30 px-5 font-mono text-sm placeholder:text-white/30 focus-visible:border-white/35 focus-visible:ring-white/20"
                     required
                   />
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs leading-relaxed text-white/45">
                     This is the Base32 secret provided during authenticator setup.
                   </p>
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row">
                   <Button
                     type="submit"
-                    className="w-full sm:flex-1 bg-primary text-black hover:bg-white rounded-[5px] uppercase tracking-[0.2em] font-bold cursor-pointer"
+                    className={`${PILL.primary} h-11 w-full px-5 sm:flex-1`}
                   >
-                    Save Authenticator
+                    Save authenticator
                   </Button>
                   <Button
                     type="button"
                     onClick={() => setShowAdd(false)}
-                    className="w-full sm:w-auto border border-white/20 hover:border-red-500/50 rounded-[5px] uppercase tracking-[0.2em] font-bold cursor-pointer"
+                    variant="outline"
+                    className={`${PILL.secondary} h-11 w-full px-5 sm:w-auto`}
                   >
                     Cancel
                   </Button>
@@ -434,173 +462,256 @@ export default function AuthenticatorPage() {
           )}
         </AnimatePresence>
 
-        {/* Authenticators List */}
-        <motion.div layout className="space-y-4">
-          <h2 className="text-lg font-bitcount uppercase text-gray-300 mb-4">
-            Backup Seeds ({authenticators.length})
-          </h2>
-
-          {authenticators.length === 0 ? (
-            <p className="text-center text-gray-500 py-8">
-              No authenticator seeds saved yet. Start by adding one.
+      <motion.section layout className="space-y-5">
+        <div className="flex flex-col gap-2 border-b border-white/10 pb-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/40">
+              One-time passwords
             </p>
-          ) : (
-            <div className="space-y-3">
-              <AnimatePresence>
-                {authenticators.map((auth) => (
-                  <ContextMenu key={auth.id}>
-                    <ContextMenuTrigger>
-                      <motion.div
-                        layout
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="p-4 border border-white/10 bg-[rgba(20,19,19,0.637)] rounded-lg hover:border-primary/30 transition-all group cursor-context-menu"
-                      >
-                        {(() => {
-                          const otp = otpById[auth.id];
-                          const secondsRemaining = otp?.seconds_remaining ?? 0;
-                          const period = otp?.period ?? 30;
-                          const progress = Math.max(0, Math.min(100, (secondsRemaining / period) * 100));
+            <h2 className="mt-2 font-bitcount text-xl uppercase text-white sm:text-2xl">
+              Saved authenticators
+            </h2>
+          </div>
+          <span className="font-mono text-xs text-white/45">
+            {String(authenticators.length).padStart(2, "0")}{" "}
+            {authenticators.length === 1 ? "entry" : "entries"}
+          </span>
+        </div>
 
-                          return (
-                        <div className="flex items-start justify-between gap-4 flex-wrap">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1">
-                              <Shield size={16} className="text-primary" />
-                              <h3 className="font-bold text-sm">
-                                {auth.issuer}
-                              </h3>
+        {authenticators.length === 0 ? (
+          <EmptyState
+            icon={Shield}
+            title="No authenticators saved"
+            description="Add an authenticator to manage your one-time codes and setup QR."
+            className="min-h-56 rounded-[28px] border-white/10 bg-white/[0.025] text-white [&_h2]:font-bitcount [&_h2]:text-base [&_h2]:uppercase [&_p]:text-white/45"
+            action={
+              <Button
+                type="button"
+                className={`${PILL.primary} h-10 px-4`}
+                onClick={() => setShowAdd(true)}
+              >
+                <Plus aria-hidden="true" className="size-4" />
+                Add authenticator
+              </Button>
+            }
+          />
+        ) : (
+          <div className="space-y-3">
+            <AnimatePresence>
+              {authenticators.map((auth) => (
+                <ContextMenu key={auth.id}>
+                  <ContextMenuTrigger>
+                    <motion.div
+                      layout
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      className={`group rounded-[24px] p-5 sm:p-6 ${GLASS.standard}`}
+                    >
+                      {(() => {
+                        const otp = otpById[auth.id];
+                        const secondsRemaining = otp?.seconds_remaining ?? 0;
+                        const period = otp?.period ?? 30;
+                        const progress = Math.max(
+                          0,
+                          Math.min(100, (secondsRemaining / period) * 100),
+                        );
+
+                        return (
+                          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-3">
+                                <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white/70">
+                                  <Shield aria-hidden="true" className="size-4" />
+                                </span>
+                                <div className="min-w-0">
+                                  <h3 className="truncate text-sm font-medium text-white">
+                                    {auth.issuer}
+                                  </h3>
+                                  {auth.account_name && (
+                                    <p className="mt-1 truncate font-mono text-[11px] text-white/40">
+                                      {auth.account_name}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="mt-5">
+                                <p
+                                  className="font-bitcount text-3xl tracking-[0.16em] text-white sm:text-4xl"
+                                >
+                                  {otp ? formatOtpCode(otp.code) : "••• •••"}
+                                </p>
+                                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/40">
+                                    {otp
+                                      ? `Refreshes in ${secondsRemaining}s`
+                                      : "Code unavailable"}
+                                  </p>
+                                  <div
+                                    role="progressbar"
+                                    aria-label="Code refresh countdown"
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={Math.round(progress)}
+                                    className="h-1 w-28 overflow-hidden rounded-full bg-white/10"
+                                  >
+                                    <div
+                                      className="h-full rounded-full bg-white/70 transition-[width] duration-500 motion-reduce:transition-none"
+                                      style={{ width: `${progress}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              </div>
                             </div>
-                            {auth.account_name && (
-                              <p className="text-xs text-white/40">
-                                {auth.account_name}
-                              </p>
-                            )}
 
-                        <div className="mt-2">
-                          <p className="text-2xl font-bitcount tracking-[0.22em] text-primary">
-                            {otp ? formatOtpCode(otp.code) : "••• •••"}
-                          </p>
-                          <p className="text-xs uppercase tracking-[0.2em] text-white/40 mt-1">
-                            {otp ? `Refreshes in ${secondsRemaining}s` : "Code unavailable"}
-                          </p>
-                          <div className="mt-2 h-1 w-40 bg-white/10 overflow-hidden rounded-full">
-                            <div
-                              className="h-full bg-primary transition-all duration-500"
-                              style={{ width: `${progress}%` }}
-                            />
+                            <div className="flex items-center gap-2 self-end sm:self-center">
+                              <button
+                                type="button"
+                                onClick={() => handleShowQr(auth.id)}
+                                className={`${PILL.subtle} ${PILL.icon}`}
+                                title="Show setup QR"
+                                aria-label={`Show setup QR for ${auth.issuer}`}
+                              >
+                                <QrCode aria-hidden="true" className="size-4" />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  copySecret((otp && otp.code) || auth.secret_key)
+                                }
+                                className={`${PILL.subtle} ${PILL.icon}`}
+                                title={otp ? "Copy current code" : "Copy secret key"}
+                                aria-label={
+                                  otp
+                                    ? `Copy current code for ${auth.issuer}`
+                                    : `Copy secret key for ${auth.issuer}`
+                                }
+                              >
+                                {copiedId === ((otp && otp.code) || auth.secret_key) ? (
+                                  <Check aria-hidden="true" className="size-4" />
+                                ) : (
+                                  <Copy aria-hidden="true" className="size-4" />
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteAuthenticator(auth.id)}
+                                className={`${PILL.subtle} ${PILL.icon} hover:border-red-300/25 hover:bg-red-300/[0.06] hover:text-red-100`}
+                                title="Delete authenticator"
+                                aria-label={`Delete ${auth.issuer} authenticator`}
+                              >
+                                <Trash2 aria-hidden="true" className="size-4" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      </div>
+                        );
+                      })()}
+                    </motion.div>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent
+                    className={`w-52 rounded-2xl p-1.5 font-mono text-xs ${GLASS.overlay}`}
+                  >
+                    <ContextMenuItem
+                      onClick={() => handleShowQr(auth.id)}
+                      className="cursor-pointer rounded-xl text-white/75 focus:bg-white/10 focus:text-white"
+                    >
+                      <QrCode aria-hidden="true" className="mr-2 size-3.5" />
+                      View QR code
+                    </ContextMenuItem>
+                    <ContextMenuSeparator className="bg-white/10" />
+                    <ContextMenuItem
+                      onClick={() =>
+                        copySecret(
+                          (otpById[auth.id] && otpById[auth.id].code) ||
+                            auth.secret_key,
+                        )
+                      }
+                      className="cursor-pointer rounded-xl text-white/75 focus:bg-white/10 focus:text-white"
+                    >
+                      <Copy aria-hidden="true" className="mr-2 size-3.5" />
+                      Copy code
+                    </ContextMenuItem>
+                    <ContextMenuSeparator className="bg-white/10" />
+                    <ContextMenuItem
+                      onClick={() => handleDeleteAuthenticator(auth.id)}
+                      className="cursor-pointer rounded-xl text-red-200 focus:bg-red-300/10 focus:text-red-100"
+                    >
+                      <Trash2 aria-hidden="true" className="mr-2 size-3.5" />
+                      Delete
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
+              ))}
+            </AnimatePresence>
+          </div>
+        )}
+      </motion.section>
 
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => handleShowQr(auth.id)}
-                          className="p-2 border border-white/10 hover:border-primary/30 hover:bg-primary/5 rounded-none transition-all"
-                          title="Show setup QR"
-                        >
-                          <QrCode size={16} />
-                        </button>
-
-                        <button
-                          onClick={() => copySecret((otp && otp.code) || auth.secret_key)}
-                          className="p-2 border border-white/10 hover:border-primary/30 hover:bg-primary/5 rounded-none transition-all"
-                          title={otp ? "Copy current code" : "Copy secret key"}
-                        >
-                          {copiedId === ((otp && otp.code) || auth.secret_key) ? (
-                            <Check size={16} className="text-green-400" />
-                          ) : (
-                            <Copy size={16} />
-                          )}
-                        </button>
-
-                        <button
-                          onClick={() => handleDeleteAuthenticator(auth.id)}
-                          className="p-2 border border-white/10 hover:border-red-500/50 hover:bg-red-500/5 rounded-none transition-all"
-                          title="Delete authenticator"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    </div>
-                      );
-                    })()}
-                      </motion.div>
-                    </ContextMenuTrigger>
-                    <ContextMenuContent className="font-inconsolata text-xs w-48 bg-white/10 border-white/20 backdrop-blur-sm">
-                      <ContextMenuItem
-                        onClick={() => handleShowQr(auth.id)}
-                        className="cursor-pointer text-white/80 hover:text-white hover:bg-white/10"
-                      >
-                        <QrCode size={12} className="mr-2" />
-                        View QR code
-                      </ContextMenuItem>
-                      <ContextMenuSeparator className="bg-white/10" />
-                      <ContextMenuItem
-                        onClick={() => copySecret((otpById[auth.id] && otpById[auth.id].code) || auth.secret_key)}
-                        className="cursor-pointer text-white/80 hover:text-white hover:bg-white/10"
-                      >
-                        <Copy size={12} className="mr-2" />
-                        Copy code
-                      </ContextMenuItem>
-                      <ContextMenuSeparator className="bg-white/10" />
-                      <ContextMenuItem
-                        onClick={() => handleDeleteAuthenticator(auth.id)}
-                        className="cursor-pointer text-red-400 hover:text-red-300 hover:bg-red-500/20"
-                      >
-                        <Trash2 size={12} className="mr-2" />
-                        Delete
-                      </ContextMenuItem>
-                    </ContextMenuContent>
-                  </ContextMenu>
-                ))}
-              </AnimatePresence>
-            </div>
-          )}
-        </motion.div>
-
-        <AnimatePresence>
+      <AnimatePresence>
           {scannerOpen && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-6"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md sm:p-6"
             >
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="w-full max-w-xl border border-white/10 bg-[rgba(20,19,19,0.96)] p-6"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="authenticator-scanner-title"
+                className={`w-full max-w-xl rounded-[28px] p-5 sm:p-7 ${GLASS.overlay}`}
               >
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-lg font-bitcount uppercase text-primary flex items-center gap-2">
-                    <Scan size={16} /> Live QR Scanner
-                  </h3>
+                <div className="mb-5 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/40">
+                      Enrollment
+                    </p>
+                    <h3
+                      id="authenticator-scanner-title"
+                      className="mt-2 flex items-center gap-2 font-bitcount text-lg uppercase text-white"
+                    >
+                      <Scan aria-hidden="true" className="size-4" />
+                      QR scanner
+                    </h3>
+                  </div>
                   <button
+                    type="button"
                     onClick={stopScanner}
-                    className="p-2 border border-white/10 hover:border-red-500/50 cursor-pointer"
-                    title="Close"
+                    className={`${PILL.subtle} ${PILL.icon}`}
+                    title="Close scanner"
+                    aria-label="Close scanner"
                   >
-                    <X size={16} />
+                    <X aria-hidden="true" className="size-4" />
                   </button>
                 </div>
 
-                <div className="border border-primary/30 bg-black p-2">
-                  <video ref={videoRef} className="w-full aspect-video object-cover" muted playsInline />
+                <div className="overflow-hidden rounded-2xl border border-white/10 bg-black p-2">
+                  <video
+                    ref={videoRef}
+                    className="aspect-video w-full rounded-xl object-cover"
+                    muted
+                    playsInline
+                  />
                   <canvas ref={canvasRef} className="hidden" />
                 </div>
-                <p className="mt-3 text-xs text-gray-400 text-center">
+                <p role="status" className="mt-4 text-center font-mono text-xs text-white/55">
                   {isScanning ? "Scanning... hold QR steady." : "Scanner paused."}
                 </p>
-                <div className="mt-4 flex justify-center">
+                <div className="mt-5 flex justify-center">
                   <Button
                     type="button"
                     onClick={stopScanner}
-                    className="border border-white/20 hover:border-red-500/50 rounded-[5px] uppercase tracking-[0.2em] cursor-pointer"
+                    variant="outline"
+                    className={`${PILL.secondary} h-11 px-5 hover:border-red-300/25 hover:bg-red-300/[0.06] hover:text-red-100`}
                   >
-                    <Square size={12} className="mr-2" /> Stop Scanner
+                    <Square aria-hidden="true" className="size-4" />
+                    Stop scanner
                   </Button>
                 </div>
               </motion.div>
@@ -612,38 +723,55 @@ export default function AuthenticatorPage() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-6"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md sm:p-6"
             >
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="w-full max-w-md border border-white/10 bg-[rgba(20,19,19,0.96)] p-6"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="authenticator-qr-title"
+                className={`w-full max-w-md rounded-[28px] p-5 sm:p-7 ${GLASS.overlay}`}
               >
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-lg font-bitcount uppercase text-primary">Scan QR</h3>
+                <div className="mb-5 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/40">
+                      Setup details
+                    </p>
+                    <h3
+                      id="authenticator-qr-title"
+                      className="mt-2 font-bitcount text-lg uppercase text-white"
+                    >
+                      Authenticator QR
+                    </h3>
+                  </div>
                   <button
+                    type="button"
                     onClick={() => setQrPreview(null)}
-                    className="p-2 border border-white/10 hover:border-red-500/50"
-                    title="Close"
+                    className={`${PILL.subtle} ${PILL.icon}`}
+                    title="Close QR code"
+                    aria-label="Close QR code"
                   >
-                    <X size={16} />
+                    <X aria-hidden="true" className="size-4" />
                   </button>
                 </div>
 
                 <img
                   src={qrPreview.qr_code_url}
                   alt="Authenticator QR"
-                  className="mx-auto h-56 w-56 rounded-md border border-white/10 bg-white p-2"
+                  className="mx-auto size-56 max-w-full rounded-2xl border border-white/10 bg-white p-2"
                 />
-                <p className="mt-4 text-xs text-gray-400 text-center">
-                  {qrPreview.issuer} - {qrPreview.account_name}
+                <p className="mt-4 text-center text-sm text-white/70">
+                  {qrPreview.issuer}
+                </p>
+                <p className="mt-1 text-center font-mono text-xs text-white/40">
+                  {qrPreview.account_name}
                 </p>
               </motion.div>
             </motion.div>
           )}
-        </AnimatePresence>
-      </div>
+      </AnimatePresence>
     </div>
   );
 }

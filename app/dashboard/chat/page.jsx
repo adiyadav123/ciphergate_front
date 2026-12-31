@@ -32,8 +32,14 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { GLASS, PILL } from "@/lib/glass";
 import { API_BASE_URL } from "@/lib/env";
-import { consumePendingAction, verifySessionWithMfa } from "@/lib/utils";
+import {
+  consumePendingAction,
+  getMfaMsRemaining,
+  safeParseSession,
+  verifySessionWithMfa,
+} from "@/lib/utils";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import {
@@ -81,6 +87,8 @@ const REPLY_PREFIX = "__reply__:";
 const REACTION_PREFIX = "__reaction__:";
 const GIF_PAGE_SIZE = 18;
 const REACTION_PICKER_EMOJIS = ["👍", "❤️", "😂", "🔥", "🎉", "👏", "😮", "😢", "😡", "🤔"];
+const CHAT_VIEWPORT_BOUNDS =
+  "fixed inset-x-0 top-20 bottom-0 md:inset-y-0 md:left-[17rem] md:right-0";
 
 const safeParseJson = (raw) => {
   try {
@@ -140,6 +148,7 @@ const getLocalGifResults = (term = "") => {
 export default function ChatRoomPage() {
   const router = useRouter();
   const [session, setSession] = useState(null);
+  const [publicRoomLink, setPublicRoomLink] = useState(false);
   const [roomId, setRoomId] = useState("");
   const [chatSessionId, setChatSessionId] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -208,17 +217,29 @@ export default function ChatRoomPage() {
   }, [roomId]);
 
   useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const rid = query.get("room") || "";
+    if (rid) {
+      const storedSession = safeParseSession();
+      const activeSession =
+        storedSession?.user?.id && getMfaMsRemaining(storedSession) > 0
+          ? storedSession
+          : null;
+
+      setPublicRoomLink(true);
+      setSession(activeSession);
+      setRoomId(rid);
+      joinRoom(rid, activeSession?.user?.id || null, null, true);
+      return;
+    }
+
     const parsed = verifySessionWithMfa();
     if (!parsed) return;
-    
+
     setSession(parsed);
     setQueuedAction(consumePendingAction());
     if (parsed?.user?.id) fetchChatHistory(parsed.user.id);
-    const q = new URLSearchParams(window.location.search);
-    const rid = q.get("room") || "";
-    setRoomId(rid);
-    if (rid) joinRoom(rid, parsed.user.id, null, true);
-    else setLoading(false);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -253,6 +274,10 @@ export default function ChatRoomPage() {
   }, [roomId, chatSessionId]);
 
   const goToChatHistory = () => {
+    if (publicRoomLink && !session?.user?.id) {
+      router.push("/");
+      return;
+    }
     if (!roomId && !chatSessionId) {
       router.push("/dashboard");
       return;
@@ -266,6 +291,7 @@ export default function ChatRoomPage() {
     setPasscodeDialog({ open: false, roomId: "", userId: "", message: "" });
     setPasscodeInput("");
     setApprovalRetry({ active: false, roomId: "", userId: "" });
+    setPublicRoomLink(false);
     const url = new URL(window.location.href);
     url.searchParams.delete("room");
     window.history.replaceState({}, "", url.toString());
@@ -273,14 +299,14 @@ export default function ChatRoomPage() {
   };
 
   const joinRoom = async (rid, userId, passcode = null, skipMfaCheck = false, backgroundRetry = false) => {
-    if (!userId && !session?.user?.id) return;
+    if (!rid || (!skipMfaCheck && !userId && !session?.user?.id)) return;
     if (!skipMfaCheck) {
       const valid = verifySessionWithMfa({
         pendingAction: { type: "chat_join_room", payload: { roomId: rid, passcode } },
       });
       if (!valid) return;
     }
-    const uid = userId || session?.user?.id;
+    const uid = userId || session?.user?.id || null;
     if (!backgroundRetry) {
       setLoading(true);
       setRoomError(null);
@@ -338,7 +364,9 @@ export default function ChatRoomPage() {
           setRoomError({
             type: "approval",
             title: "Approval Required",
-            message: "This room only allows approved users. Ask the room owner to approve your user ID.",
+            message: uid
+              ? "This room only allows approved users. Ask the room owner to approve your user ID."
+              : "This room requires an approved account. Ask the owner to enable link access or invite an approved user.",
           });
           setApprovalRetry({ active: true, roomId: rid, userId: uid || "" });
           return;
@@ -870,12 +898,12 @@ export default function ChatRoomPage() {
     }
   };
   const sendTypingState = async (isTyping) => {
-    if (!session?.user?.id || !roomId || !chatSessionId) return;
+    if ((!session?.user?.id && !publicRoomLink) || !roomId || !chatSessionId) return;
     try {
       await fetch(`${API_BASE_URL}/chat/rooms/${roomId}/typing`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_id: session.user.id, session_id: chatSessionId, is_typing: Boolean(isTyping) }),
+        body: JSON.stringify({ user_id: session?.user?.id || null, session_id: chatSessionId, is_typing: Boolean(isTyping) }),
       });
     } catch (err) {
       console.error(err);
@@ -980,7 +1008,7 @@ export default function ChatRoomPage() {
   };
 
   const sendMessageContent = async (contentHtml, skipMfaCheck = false) => {
-    if (!session?.user?.id || !roomId || !chatSessionId) return;
+    if ((!session?.user?.id && !publicRoomLink) || !roomId || !chatSessionId) return;
     const rawContent = String(contentHtml || "");
     const payload = sanitizeHtml(contentHtml);
     if (!payload && !rawContent.startsWith(POLL_PREFIX) && !rawContent.startsWith(POLL_VOTE_PREFIX) && !rawContent.startsWith(GIF_PREFIX) && !rawContent.startsWith(REACTION_PREFIX)) return;
@@ -988,7 +1016,7 @@ export default function ChatRoomPage() {
       ? rawContent
       : buildReplyPayload(payload);
     const isAuxiliaryAction = rawContent.startsWith(POLL_VOTE_PREFIX) || rawContent.startsWith(REACTION_PREFIX);
-    if (!skipMfaCheck) {
+    if (!skipMfaCheck && !publicRoomLink) {
       const valid = verifySessionWithMfa({
         pendingAction: { type: "chat_send", payload: { roomId, content: outgoingContent } },
       });
@@ -1011,13 +1039,13 @@ export default function ChatRoomPage() {
       let res = await fetch(`${API_BASE_URL}/chat/rooms/${roomId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_id: session?.user?.id, session_id: chatSessionId, content: outgoingContent }),
+        body: JSON.stringify({ user_id: session?.user?.id || null, session_id: chatSessionId, content: outgoingContent }),
       });
       if (!res.ok && res.status >= 500) {
         res = await fetch(`${API_BASE_URL}/chat/rooms/${roomId}/messages`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user_id: session?.user?.id, session_id: chatSessionId, content: outgoingContent }),
+          body: JSON.stringify({ user_id: session?.user?.id || null, session_id: chatSessionId, content: outgoingContent }),
         });
       }
       if (res.ok) {
@@ -1051,7 +1079,7 @@ export default function ChatRoomPage() {
   };
 
   const handleReaction = async (messageId, emoji) => {
-    if (!messageId || !emoji || !session?.user?.id || !roomId || !chatSessionId) return;
+    if (!messageId || !emoji || (!session?.user?.id && !publicRoomLink) || !roomId || !chatSessionId) return;
     try {
       const payload = `${REACTION_PREFIX}${JSON.stringify({ target_message_id: messageId, emoji })}`;
       await sendMessageContent(payload, true);
@@ -1518,36 +1546,37 @@ export default function ChatRoomPage() {
 
   if (roomError) {
     return (
-      <div className="fixed inset-0 bg-black text-white font-inconsolata flex flex-col items-center justify-center px-6">
+      <div className={`${CHAT_VIEWPORT_BOUNDS} flex flex-col items-center justify-center bg-black px-6 text-white`}>
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-center max-w-sm"
+          className={`w-full max-w-md rounded-[28px] p-6 text-center sm:p-8 ${GLASS.elevated}`}
         >
           <div className="mb-6 flex justify-center">
-            <div className="w-16 h-16 rounded-full bg-red-500/10 border border-red-500/30 flex items-center justify-center">
+            <div className="flex size-14 items-center justify-center rounded-full border border-white/10 bg-white/[0.04]">
               {roomError.type === "approval" ? (
-                <ShieldAlert size={32} className="text-amber-400" />
+                <ShieldAlert aria-hidden="true" className="size-6 text-white/70" />
               ) : (
-                <AlertCircle size={32} className="text-red-500" />
+                <AlertCircle aria-hidden="true" className="size-6 text-white/70" />
               )}
             </div>
           </div>
-          <h1 className="text-2xl font-bitcount text-primary uppercase mb-2 tracking-wider">
+          <h1 className="mb-3 font-bitcount text-xl uppercase tracking-tight text-white sm:text-2xl">
             {roomError.title || "Room Unavailable"}
           </h1>
-          <p className="text-sm text-gray-400 mb-6">
+          <p className="mb-6 text-sm leading-relaxed text-white/55">
             {roomError.message || "This room is unavailable."}
           </p>
           {roomError.deletedAt && (
-            <p className="text-xs text-white/35 mb-6">Deleted at: {formatTime(roomError.deletedAt)}</p>
+            <p className="mb-6 font-mono text-xs text-white/35">Deleted at: {formatTime(roomError.deletedAt)}</p>
           )}
-          <button
+          <Button
+            type="button"
             onClick={goToChatHistory}
-            className="px-6 py-2.5 bg-primary text-black font-mono text-xs uppercase tracking-[0.15em] rounded-[8px] hover:bg-primary/90 transition-colors"
+            className={`${PILL.primary} h-11 px-5`}
           >
             Back to Chat History
-          </button>
+          </Button>
         </motion.div>
       </div>
     );
@@ -1555,10 +1584,10 @@ export default function ChatRoomPage() {
 
   if (loading) {
     return (
-      <div className="fixed inset-0 bg-black text-white font-inconsolata flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-xs uppercase tracking-[0.2em] text-gray-400">Loading room...</p>
+      <div className={`${CHAT_VIEWPORT_BOUNDS} flex items-center justify-center bg-black px-5 text-white`}>
+        <div className={`flex min-h-48 w-full max-w-md flex-col items-center justify-center gap-3 rounded-[28px] text-white/50 ${GLASS.subtle}`}>
+          <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+          <p className="font-mono text-[10px] uppercase tracking-[0.2em]">Loading room...</p>
         </div>
       </div>
     );
@@ -1566,50 +1595,55 @@ export default function ChatRoomPage() {
 
   return (
     /**
-     * fixed inset-0 — takes over the full viewport, ignores any parent
-     * padding/margin/overflow that the dashboard layout injects.
-     * This is the reliable fix for the "floating composer + page scrollbar" bug.
+     * Keep the chat viewport fixed while respecting the dashboard navigation
+     * column and the mobile header.
      */
-    <div className="fixed inset-0 bg-black text-white font-inconsolata flex flex-col">
+    <div className={`${CHAT_VIEWPORT_BOUNDS} flex flex-col bg-black text-white`}>
 
       {/* ── Header ── */}
-      <header className="flex-none border-b border-white/10 bg-black/90 backdrop-blur-xl z-40">
-        <div className="max-w-3xl mx-auto w-full px-4 sm:px-6 h-14 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-          <div className="justify-self-start flex items-center gap-3 min-w-0">
-            <button
+      <header className="z-40 flex-none border-b border-white/10 bg-black/75 backdrop-blur-xl">
+        <div className="mx-auto grid h-16 w-full max-w-5xl grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3 justify-self-start">
+            <Button
+              type="button"
+              variant="ghost"
               onClick={goToChatHistory}
-              className="flex items-center gap-1.5 text-xs uppercase tracking-[0.15em] text-white/40 hover:text-white transition-colors cursor-pointer shrink-0"
+              className={`${PILL.ghost} h-10 shrink-0 px-3`}
             >
-              <ArrowLeft size={14} />
+              <ArrowLeft aria-hidden="true" className="size-4" />
               <span className="hidden sm:inline">Back</span>
-            </button>
+            </Button>
           </div>
 
-          <h1 className="text-base sm:text-lg font-bitcount text-primary uppercase tracking-wider text-center truncate">
+          <h1 className="truncate text-center font-bitcount text-sm uppercase tracking-tight text-white sm:text-base">
             Anonymous Chat
           </h1>
 
-          <div className="justify-self-end flex items-center gap-2 sm:gap-3 min-w-0">
-            <div className="hidden sm:flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-white/50">
-              {connectionStatus === "connected" ? <Wifi size={12} className="text-green-400" /> : <WifiOff size={12} className="text-amber-400" />}
+          <div className="flex min-w-0 items-center gap-2 justify-self-end sm:gap-3">
+            <div className="hidden items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-white/45 sm:flex">
+              {connectionStatus === "connected" ? <Wifi size={13} className="text-white/65" /> : <WifiOff size={13} className="text-white/35" />}
               <span>{connectionStatus === "connected" ? "Connected" : "Reconnecting"}</span>
             </div>
 
             {roomId ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="flex items-center gap-2 px-2.5 py-1.5 border border-white/15 rounded-[8px] hover:border-primary/40 hover:bg-primary/5 transition-all cursor-pointer shrink-0">
+                <button
+                  type="button"
+                  aria-label={`Room participants and settings, ${participantsCount} participants`}
+                  className={`${PILL.subtle} h-10 shrink-0 px-3`}
+                >
                   <Users size={13} className="text-white/50" />
                   <span className="text-xs text-white/70">{participantsCount}</span>
                   <MoreVertical size={13} className="text-white/40" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="font-inconsolata text-xs w-64">
+              <DropdownMenuContent align="end" className={`w-72 rounded-2xl p-2 font-mono text-xs ${GLASS.overlay}`}>
                 <DropdownMenuItem
                   onSelect={(e) => { e.preventDefault(); copyInviteLink(); }}
                   className="gap-2"
                 >
-                  {copied ? <Check size={14} className="text-green-400" /> : <Link2 size={14} />}
+                  {copied ? <Check size={14} className="text-white" /> : <Link2 size={14} />}
                   {copied ? "Copied!" : "Copy invite link"}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -1619,11 +1653,11 @@ export default function ChatRoomPage() {
                   </p>
                   <div className="max-h-36 overflow-y-auto space-y-0.5">
                     {participants.map((p) => (
-                      <div key={p.session_id} className="px-2 py-1 text-xs text-white/60 rounded-[5px] flex items-center gap-2">
-                        <span className="w-1.5 h-1.5 rounded-full bg-green-400/70 shrink-0" />
+                      <div key={p.session_id} className="flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-white/60">
+                        <span className="size-1.5 shrink-0 rounded-full bg-white/55" />
                         {p.display_name}
                         {p.display_name === displayName && (
-                          <span className="text-xs text-primary/70 uppercase tracking-wider">you</span>
+                          <span className="font-mono text-[10px] uppercase tracking-wider text-white/45">you</span>
                         )}
                       </div>
                     ))}
@@ -1633,7 +1667,7 @@ export default function ChatRoomPage() {
                   <>
                     <DropdownMenuSeparator />
                     <div className="px-2 py-1.5">
-                      <p className="text-[10px] uppercase tracking-[0.15em] text-primary/80">
+                      <p className="text-[10px] uppercase tracking-[0.15em] text-white/80">
                         Creator controls
                       </p>
                       <p className="text-[10px] text-white/45 mt-1">
@@ -1646,7 +1680,7 @@ export default function ChatRoomPage() {
                       <>
                         <DropdownMenuSeparator />
                         <div className="px-2 py-1">
-                          <p className="text-[10px] uppercase tracking-[0.15em] text-amber-300/80 mb-1.5">
+                          <p className="mb-1.5 text-[10px] uppercase tracking-[0.15em] text-white/65">
                             Approval requests · {pendingApprovals.length}
                           </p>
                           <div className="max-h-28 overflow-y-auto space-y-1">
@@ -1655,7 +1689,7 @@ export default function ChatRoomPage() {
                                 key={`${req.user_id || req.email || "req"}-${idx}`}
                                 type="button"
                                 onClick={() => req?.user_id && approveUser(req.user_id)}
-                                className="w-full text-left px-2 py-1 rounded-[6px] border border-white/10 hover:border-primary/40 hover:bg-primary/10 transition-colors"
+                                className="w-full rounded-xl border border-white/10 px-3 py-2 text-left transition-colors hover:border-white/25 hover:bg-white/[0.05]"
                               >
                                 <p className="text-xs text-white/85 truncate">{req.email || req.user_id || "Unknown requester"}</p>
                                 <p className="text-[10px] text-white/40">Tap to approve</p>
@@ -1749,25 +1783,31 @@ export default function ChatRoomPage() {
             <div className="flex-1 flex flex-col gap-6 py-6 overflow-hidden">
               {/* Create Room Section */}
               <div className="flex-none">
-                <div className="border border-white/10 rounded-[12px] bg-gradient-to-br from-primary/5 to-transparent p-6 space-y-4">
+            <div className={`space-y-5 rounded-[28px] p-5 sm:p-7 ${GLASS.elevated}`}>
                   <div className="flex items-start gap-4">
                     <div className="flex-1">
-                      <h2 className="font-bitcount text-lg text-primary uppercase tracking-wider mb-1">Create Room</h2>
-                      <p className="text-xs text-white/50 leading-relaxed">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/40">
+                    Anonymous workspace
+                  </p>
+                  <h2 className="mt-2 font-bitcount text-lg uppercase tracking-tight text-white sm:text-xl">
+                    Create a room
+                  </h2>
+                  <p className="mt-2 max-w-lg text-sm leading-relaxed text-white/50">
                         Start an anonymous chat. Random names, no history retention.
                       </p>
                     </div>
-                    <div className="flex-none w-10 h-10 rounded-lg border border-white/15 bg-white/5 flex items-center justify-center">
-                      <Users size={16} className="text-primary" />
+                <div className="flex size-11 flex-none items-center justify-center rounded-full border border-white/10 bg-white/[0.04]">
+                  <Users aria-hidden="true" className="size-4 text-white/70" />
                     </div>
                   </div>
                   <Button
+                type="button"
                     onClick={createRoom}
                     disabled={busy}
-                    className="w-full bg-primary text-black hover:bg-white rounded-[8px] uppercase tracking-[0.15em] text-xs font-bold h-10"
+                className={`${PILL.primary} h-11 w-full px-5`}
                   >
-                    <Plus size={13} className="mr-2" />
-                    {busy ? "Creating..." : "Create New Room"}
+                <Plus aria-hidden="true" className="size-4" />
+                {busy ? "Creating..." : "Create room"}
                   </Button>
                 </div>
               </div>
@@ -1776,8 +1816,8 @@ export default function ChatRoomPage() {
               {chatRooms.length > 0 && (
                 <div className="flex-1 flex flex-col min-h-0 gap-3">
                   <div className="flex-none flex items-center justify-between">
-                    <h3 className="font-inconsolata text-xs uppercase tracking-[0.2em] text-white/40">Recent Rooms</h3>
-                    <span className="text-xs text-white/35">{chatRooms.length} total</span>
+                    <h3 className="font-bitcount text-base uppercase text-white/80">Recent rooms</h3>
+                    <span className="font-mono text-xs text-white/35">{String(chatRooms.length).padStart(2, "0")} total</span>
                   </div>
                   
                   <div className="flex-1 overflow-y-auto min-h-0">
@@ -1794,31 +1834,31 @@ export default function ChatRoomPage() {
                                 joinRoom(room.id, session?.user?.id);
                               }}
                               whileHover={{ x: 4 }}
-                              className="w-full p-3 text-left border border-white/8 hover:border-primary/50 bg-white/[0.02] hover:bg-primary/8 rounded-[8px] transition-all group cursor-pointer"
+                              className={`group w-full rounded-2xl p-4 text-left transition-colors hover:border-white/25 hover:bg-white/[0.07] ${GLASS.standard}`}
                             >
                               <div className="flex items-center justify-between gap-3">
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center gap-2 mb-1">
-                                    <p className="text-xs font-inconsolata text-white/80 truncate group-hover:text-primary transition-colors">{room.id}</p>
+                                    <p className="truncate font-mono text-xs text-white/80 transition-colors group-hover:text-white">{room.id}</p>
                                     {room.creator_user_id === session?.user?.id && (
-                                      <span className="text-xs bg-primary/20 text-primary px-2 py-0.5 rounded uppercase tracking-wider font-bold shrink-0">You</span>
+                                      <span className="shrink-0 rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-white/65">You</span>
                                     )}
                                   </div>
-                                  <p className="text-xs text-white/40">{room.message_count} {room.message_count === 1 ? "message" : "messages"}</p>
+                                  <p className="font-mono text-[10px] text-white/40">{room.message_count} {room.message_count === 1 ? "message" : "messages"}</p>
                                 </div>
-                                <div className="flex-none text-white/30 group-hover:text-primary transition-colors">
-                                  <Users size={12} />
+                                <div className="flex-none text-white/35 transition-colors group-hover:text-white/70">
+                                  <Users aria-hidden="true" size={14} />
                                 </div>
                               </div>
                             </motion.button>
                           </ContextMenuTrigger>
-                          <ContextMenuContent className="font-inconsolata text-xs w-56 bg-white/10 border-white/20 backdrop-blur-sm">
+                          <ContextMenuContent className={`w-60 rounded-2xl p-2 font-mono text-xs ${GLASS.overlay}`}>
                             <ContextMenuItem
                               onClick={() => {
                                 const shareUrl = `${window.location.origin}/dashboard/chat?room=${room.id}`;
                                 navigator.clipboard.writeText(shareUrl);
                               }}
-                              className="cursor-pointer text-white/80 hover:text-white hover:bg-white/10"
+                              className="cursor-pointer rounded-xl text-white/75 focus:bg-white/10 focus:text-white"
                             >
                               <Link2 size={12} className="mr-2" />
                               Copy invite link
@@ -1832,7 +1872,7 @@ export default function ChatRoomPage() {
                                 window.history.replaceState({}, "", url.toString());
                                 joinRoom(room.id, session?.user?.id);
                               }}
-                              className="cursor-pointer text-white/80 hover:text-white hover:bg-white/10"
+                              className="cursor-pointer rounded-xl text-white/75 focus:bg-white/10 focus:text-white"
                             >
                               <Users size={12} className="mr-2" />
                               Join room
@@ -1842,14 +1882,14 @@ export default function ChatRoomPage() {
                                 <ContextMenuSeparator className="bg-white/10" />
                                 <ContextMenuItem
                                   onClick={() => updateInvitePolicyForRoom(room.id, "approval")}
-                                  className="cursor-pointer text-white/80 hover:text-white hover:bg-white/10"
+                                  className="cursor-pointer rounded-xl text-white/75 focus:bg-white/10 focus:text-white"
                                 >
                                   <ShieldAlert size={12} className="mr-2" />
                                   Set approval-only
                                 </ContextMenuItem>
                                 <ContextMenuItem
                                   onClick={() => updateInvitePolicyForRoom(room.id, "link")}
-                                  className="cursor-pointer text-white/80 hover:text-white hover:bg-white/10"
+                                  className="cursor-pointer rounded-xl text-white/75 focus:bg-white/10 focus:text-white"
                                 >
                                   <Link2 size={12} className="mr-2" />
                                   Set link access
@@ -1862,7 +1902,7 @@ export default function ChatRoomPage() {
                                     window.history.replaceState({}, "", url.toString());
                                     joinRoom(room.id, session?.user?.id);
                                   }}
-                                  className="cursor-pointer text-white/80 hover:text-white hover:bg-white/10"
+                                  className="cursor-pointer rounded-xl text-white/75 focus:bg-white/10 focus:text-white"
                                 >
                                   <MoreVertical size={12} className="mr-2" />
                                   Open creator controls
@@ -1873,7 +1913,7 @@ export default function ChatRoomPage() {
                                     setHistoryDeleteDialog({ open: true, roomId: room.id });
                                     setHistoryDeleteReason("Deleted by owner");
                                   }}
-                                  className="cursor-pointer text-red-400 hover:text-red-300 hover:bg-red-500/20"
+                                  className="cursor-pointer rounded-xl text-red-200 focus:bg-red-300/10 focus:text-red-100"
                                 >
                                   <Trash2 size={12} className="mr-2" />
                                   Delete room
@@ -1889,10 +1929,10 @@ export default function ChatRoomPage() {
               )}
 
               {chatRooms.length === 0 && (
-                <div className="flex-1 flex items-center justify-center text-center py-12">
+                <div className={`flex flex-1 items-center justify-center rounded-[28px] px-6 py-12 text-center ${GLASS.subtle}`}>
                   <div>
-                    <p className="text-xs uppercase tracking-[0.15em] text-white/25 mb-2">No chat history yet</p>
-                    <p className="text-xs text-white/30">Create a room to get started</p>
+                    <p className="font-bitcount text-sm uppercase tracking-tight text-white/65">No chat history yet</p>
+                    <p className="mt-2 text-sm text-white/40">Create a room to get started</p>
                   </div>
                 </div>
               )}
@@ -1900,18 +1940,18 @@ export default function ChatRoomPage() {
           ) : (
             <>
               {/* ── Messages (only scrollable zone) ── */}
-              <div ref={messagesContainerRef} className="flex-1 overflow-y-auto py-4 space-y-3 min-h-0 [&::-webkit-scrollbar]:w-0.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-white/5 hover:[&::-webkit-scrollbar-thumb]:bg-white/15 [&::-webkit-scrollbar-thumb]:rounded-full">
+              <div ref={messagesContainerRef} className="mx-auto w-full max-w-5xl min-h-0 flex-1 space-y-3 overflow-y-auto px-1 py-4 sm:px-2 [&::-webkit-scrollbar]:w-0.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-white/5 hover:[&::-webkit-scrollbar-thumb]:bg-white/15 [&::-webkit-scrollbar-thumb]:rounded-full">
                 {messages.length === 0 && (
-                  <div className="h-full flex items-center justify-center">
-                    <p className="text-xs uppercase tracking-[0.15em] text-white/25">No messages yet</p>
+                  <div className={`flex h-full items-center justify-center rounded-[24px] ${GLASS.subtle}`}>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/35">No messages yet</p>
                   </div>
                 )}
                 {typingUsers.length > 0 && (
-                  <div className="flex items-center gap-2 px-4 py-2 text-[10px] text-primary/60">
+                  <div className="flex items-center gap-2 px-4 py-2 font-mono text-[10px] text-white/55">
                     <div className="flex gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "0ms" }} />
-                      <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "150ms" }} />
-                      <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "300ms" }} />
+                      <span className="size-1.5 rounded-full bg-white/65 animate-bounce motion-reduce:animate-none" style={{ animationDelay: "0ms" }} />
+                      <span className="size-1.5 rounded-full bg-white/65 animate-bounce motion-reduce:animate-none" style={{ animationDelay: "150ms" }} />
+                      <span className="size-1.5 rounded-full bg-white/65 animate-bounce motion-reduce:animate-none" style={{ animationDelay: "300ms" }} />
                     </div>
                     <span className="uppercase tracking-[0.12em]">
                       {typingUsers.slice(0, 2).map((u) => u.display_name).join(", ")} {typingUsers.length > 2 ? `+${typingUsers.length - 2}` : ""} typing…
@@ -1934,28 +1974,28 @@ export default function ChatRoomPage() {
                         className={`group flex flex-col gap-1 ${mine ? "items-end" : "items-start"}`}
                       >
                         <div className={`flex items-center gap-2 px-1 ${mine ? "flex-row-reverse" : ""}`}>
-                          <span className={`text-[10px] uppercase tracking-[0.15em] ${mine ? "text-primary" : "text-white/35"}`}>
+                          <span className={`font-mono text-[10px] uppercase tracking-[0.15em] ${mine ? "text-white/80" : "text-white/45"}`}>
                             {mine ? "you" : m.author}
                           </span>
                           <span className="text-xs text-white/30">{formatTime(m.created_at)}</span>
                           {m.pending && (
-                            <span className="text-[10px] uppercase tracking-[0.12em] text-primary/60">sending...</span>
+                            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/45">sending...</span>
                           )}
                         </div>
                         {(entry.type === "text" || entry.type === "reply") && (
                           <div
                             className={`max-w-[80%] sm:max-w-[68%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed
-                              [&_h2]:text-base [&_h2]:text-primary [&_h2]:font-bitcount [&_h2]:mt-1
+                              [&_h2]:text-base [&_h2]:text-white [&_h2]:font-bitcount [&_h2]:mt-1
                               [&_ul]:list-disc [&_ul]:pl-5 [&_li]:my-0.5
                               [&_strong]:font-bold [&_em]:italic [&_u]:underline
                               ${mine
-                                ? "bg-primary/10 border border-primary/20 text-white rounded-tr-sm"
-                                : "bg-white/5 border border-white/8 text-gray-300 rounded-tl-sm"
+                                ? "bg-white/[0.07] border border-white/15 text-white rounded-tr-sm"
+                                : "bg-white/[0.035] border border-white/10 text-white/80 rounded-tl-sm"
                               }`}
                           >
                             {entry.type === "reply" && (
                               <div className="mb-2 rounded-[10px] border border-white/10 bg-black/30 px-2.5 py-2 text-[11px] text-white/55">
-                                <p className="uppercase tracking-[0.14em] text-primary/80 mb-1">Replying to {entry.replyTo?.author || "message"}</p>
+                                <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.14em] text-white/65">Replying to {entry.replyTo?.author || "message"}</p>
                                 {renderReplyPreview(entry.replyTo, false)}
                               </div>
                             )}
@@ -1964,7 +2004,7 @@ export default function ChatRoomPage() {
                         )}
 
                         {entry.type === "gif" && (
-                          <div className={`max-w-[80%] sm:max-w-[68%] p-2 rounded-2xl border ${mine ? "border-primary/20 bg-primary/10" : "border-white/10 bg-white/5"}`}>
+                          <div className={`max-w-[80%] rounded-2xl border p-2 sm:max-w-[68%] ${mine ? "border-white/15 bg-white/[0.07]" : "border-white/10 bg-white/[0.035]"}`}>
                             <img
                               src={entry.gif.url}
                               alt="GIF"
@@ -1975,8 +2015,8 @@ export default function ChatRoomPage() {
                         )}
 
                         {entry.type === "poll" && (
-                          <div className={`max-w-[88%] sm:max-w-[72%] px-3 py-3 rounded-2xl border ${mine ? "border-primary/20 bg-primary/10" : "border-white/10 bg-white/5"}`}>
-                            <p className="text-xs uppercase tracking-[0.13em] text-primary mb-1">
+                          <div className={`max-w-[88%] rounded-2xl border px-4 py-4 sm:max-w-[72%] ${mine ? "border-white/15 bg-white/[0.07]" : "border-white/10 bg-white/[0.035]"}`}>
+                            <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.13em] text-white/65">
                               Poll • {entry.poll.mode === "multiple" ? "Multiple choice" : "Single choice"}
                             </p>
                             <p className="text-sm text-white mb-2">{entry.poll.question}</p>
@@ -1991,10 +2031,10 @@ export default function ChatRoomPage() {
                                     key={`${entry.poll.id}-${optionIdx}`}
                                     type="button"
                                     onClick={() => votePoll(entry.poll, optionIdx)}
-                                    className={`relative w-full text-left border rounded-[8px] px-2 py-2 overflow-hidden transition-colors ${selected ? "border-primary/60 bg-primary/15" : "border-white/10 hover:border-primary/40 hover:bg-primary/10"}`}
+                                    className={`relative w-full overflow-hidden rounded-xl border px-3 py-2.5 text-left transition-colors ${selected ? "border-white/30 bg-white/[0.1]" : "border-white/10 hover:border-white/25 hover:bg-white/[0.05]"}`}
                                   >
                                     <div
-                                      className="absolute inset-y-0 left-0 bg-primary/15 transition-all"
+                                      className="absolute inset-y-0 left-0 bg-white/[0.08] transition-all motion-reduce:transition-none"
                                       style={{ width: `${pct}%` }}
                                     />
                                     <div className="flex items-center justify-between gap-2">
@@ -2005,17 +2045,17 @@ export default function ChatRoomPage() {
                                 );
                               })}
                             </div>
-                            <p className="text-[10px] text-white/35 mt-2">
+                            <p className="mt-2 font-mono text-[10px] text-white/35">
                               {entry.poll.mode === "multiple" ? "Choose one or more options" : "Choose one option"}
                             </p>
-                            <p className="text-[10px] text-white/40 mt-2">Total votes: {entry.poll.totalVotes || 0}</p>
+                            <p className="mt-2 font-mono text-[10px] text-white/40">Total votes: {entry.poll.totalVotes || 0}</p>
                           </div>
                         )}
 
                         {reactionEntries.length > 0 && (
                           <div className={`flex flex-wrap gap-1.5 max-w-[88%] sm:max-w-[72%] ${mine ? "justify-end" : "justify-start"}`}>
                             {reactionEntries.map(([emoji, count]) => (
-                              <span key={`${m.id}-${emoji}`} className="text-[10px] rounded-full border border-white/10 bg-white/5 px-2 py-1 text-white/60">
+                              <span key={`${m.id}-${emoji}`} className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-[10px] text-white/60">
                                 {emoji} {count}
                               </span>
                             ))}
@@ -2026,7 +2066,7 @@ export default function ChatRoomPage() {
                           <button
                             type="button"
                             onClick={() => handleReplyToMessage(entry)}
-                            className="text-[10px] uppercase tracking-[0.12em] text-white/35 hover:text-primary transition-colors"
+                            className="rounded-full border border-transparent px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-white/45 transition-colors hover:border-white/10 hover:bg-white/[0.04] hover:text-white"
                           >
                             Reply
                           </button>
@@ -2034,19 +2074,19 @@ export default function ChatRoomPage() {
                             <DropdownMenuTrigger asChild>
                               <button
                                 type="button"
-                                className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity text-[11px] rounded-full border border-white/10 bg-white/[0.03] p-1.5 text-white/55 hover:border-primary/40 hover:text-primary"
+                                className="rounded-full border border-white/10 bg-white/[0.03] p-2 text-white/55 opacity-100 transition-colors hover:border-white/25 hover:text-white focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                                 title="Add reaction"
                               >
                                 <Smile size={13} />
                               </button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align={mine ? "end" : "start"} className="bg-black border border-white/15 text-white min-w-[220px] p-2">
+                            <DropdownMenuContent align={mine ? "end" : "start"} className={`min-w-[220px] rounded-2xl p-2 text-white ${GLASS.overlay}`}>
                               <div className="grid grid-cols-5 gap-1">
                                 {REACTION_PICKER_EMOJIS.map((emoji) => (
                                   <DropdownMenuItem
                                     key={`${m.id}-${emoji}`}
                                     onClick={() => handleReaction(m.id, emoji)}
-                                    className="cursor-pointer justify-center rounded-[6px] text-base hover:bg-white/10"
+                                    className="cursor-pointer justify-center rounded-xl text-base focus:bg-white/10"
                                   >
                                     {emoji}
                                   </DropdownMenuItem>
@@ -2055,7 +2095,7 @@ export default function ChatRoomPage() {
                             </DropdownMenuContent>
                           </DropdownMenu>
                           {mine && messageReadByUser[m.id] && (
-                            <span className="text-[10px] text-primary/50 ml-auto" title="Message read">✓✓</span>
+                            <span className="ml-auto font-mono text-[10px] text-white/45" title="Message read">✓✓</span>
                           )}
                         </div>
                       </motion.div>
@@ -2070,13 +2110,14 @@ export default function ChatRoomPage() {
                 <button
                   type="button"
                   onClick={() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })}
-                  className="absolute bottom-24 right-6 flex items-center justify-center w-10 h-10 rounded-full bg-primary text-black hover:bg-primary/80 shadow-lg transition-all z-40"
+                  className={`${PILL.primary} absolute bottom-24 right-6 z-40 size-11 p-0`}
                   title="Go to latest messages"
+                  aria-label="Go to latest messages"
                 >
                   <div className="relative flex items-center justify-center">
-                    <ChevronDown size={18} />
+                    <ChevronDown aria-hidden="true" className="size-4" />
                     {newMessageCount > 0 && (
-                      <span className="absolute -top-2 -right-2 bg-red-500 text-white text-[9px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
+                      <span className="absolute -right-2 -top-2 flex size-5 items-center justify-center rounded-full bg-white font-mono text-[9px] font-bold text-black">
                         {newMessageCount > 99 ? "99+" : newMessageCount}
                       </span>
                     )}
@@ -2085,10 +2126,10 @@ export default function ChatRoomPage() {
               )}
 
               {/* ── Composer (pinned to bottom) ── */}
-              <div className="flex-none border-t border-white/8 bg-black/80 backdrop-blur-sm py-3 pb-4">
-                <div className="space-y-2.5">
+              <div className="flex-none border-t border-white/10 bg-[#090909]/85 px-3 py-3 pb-4 backdrop-blur-2xl sm:px-6">
+                <div className="mx-auto w-full max-w-5xl space-y-3">
                   {/* Formatting Toolbar */}
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.025] p-2">
                     {[
                       { cmd: "bold", icon: <Bold size={11} />, title: "Bold" },
                       { cmd: "italic", icon: <Italic size={11} />, title: "Italic" },
@@ -2101,30 +2142,31 @@ export default function ChatRoomPage() {
                       { cmd: "gif", icon: <Image size={11} />, title: "Send GIF", onClick: () => setGifDialogOpen(true), label: "GIF" },
                     ].map((btn, idx) => 
                       btn.name === "divider" ? (
-                        <div key={idx} className="h-4 w-px bg-white/10 mx-0.5" />
+                        <div key={idx} className="mx-0.5 h-4 w-px bg-white/10" />
                       ) : (
                         <button
                           key={btn.cmd || btn.title}
                           type="button"
                           title={btn.title}
+                          aria-label={btn.label ? undefined : btn.title}
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={btn.onClick ? btn.onClick : () => applyCommand(btn.cmd)}
-                          className={`h-7 flex items-center justify-center gap-1 rounded-[5px] text-white/35 hover:text-white hover:bg-white/10 transition-all cursor-pointer px-2 ${btn.label ? "min-w-[60px]" : "w-7"}`}
+                          className={`${PILL.subtle} ${btn.label ? "h-9 min-w-[60px] px-3 text-[10px]" : "h-9 w-9 p-0"}`}
                         >
                           {btn.icon}
                           {btn.label && <span className="text-[10px] uppercase tracking-[0.12em]">{btn.label}</span>}
                         </button>
                       )
                     )}
-                    <span className="ml-auto text-xs text-white/35 uppercase tracking-[0.1em] hidden sm:block whitespace-nowrap">
+                    <span className="ml-auto hidden whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.1em] text-white/35 sm:block">
                       ↵ send · shift↵ newline
                     </span>
                   </div>
 
                   {replyTarget && (
-                    <div className="flex items-center justify-between gap-3 rounded-[8px] border border-primary/20 bg-primary/10 px-3 py-2 text-xs text-white/75">
+                    <div className={`flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-xs text-white/75 ${GLASS.subtle}`}>
                       <div className="min-w-0">
-                        <p className="uppercase tracking-[0.14em] text-primary mb-0.5">Replying to {replyTarget.message?.author || "message"}</p>
+                        <p className="mb-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-white/65">Replying to {replyTarget.message?.author || "message"}</p>
                         <div className="truncate text-white/55">
                           {renderReplyPreview({
                             author: replyTarget.message?.author,
@@ -2138,16 +2180,17 @@ export default function ChatRoomPage() {
                       <button
                         type="button"
                         onClick={() => setReplyTarget(null)}
-                        className="text-white/40 hover:text-white transition-colors"
+                        className={`${PILL.subtle} ${PILL.icon} shrink-0`}
                         title="Cancel reply"
+                        aria-label="Cancel reply"
                       >
-                        ×
+                        <span aria-hidden="true">×</span>
                       </button>
                     </div>
                   )}
 
                   {/* Input Section */}
-                  <div className="flex items-end gap-2">
+                  <div className="flex items-end gap-2.5">
                     <div
                       ref={editorRef}
                       contentEditable
@@ -2166,11 +2209,10 @@ export default function ChatRoomPage() {
                           sendTypingState(false);
                         }
                       }}
-                      className="flex-1 min-h-[38px] max-h-32 overflow-y-auto px-3 py-2
-                        border border-white/10 rounded-[8px] outline-none text-[15px] leading-relaxed
-                        focus:border-primary/40 transition-colors
+                      className="min-h-11 max-h-32 flex-1 overflow-y-auto rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm leading-relaxed text-white outline-none transition-[border-color,box-shadow]
+                        focus:border-white/35 focus:ring-2 focus:ring-white/15
                         empty:before:content-[attr(data-placeholder)] empty:before:text-white/30 empty:before:pointer-events-none
-                        [&_h2]:text-sm [&_h2]:text-primary [&_h2]:font-bitcount
+                        [&_h2]:text-sm [&_h2]:text-white [&_h2]:font-bitcount
                         [&_ul]:list-disc [&_ul]:pl-4 [&_li]:my-0.5
                         [&::-webkit-scrollbar]:w-0.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-white/[0.08]"
                     />
@@ -2178,17 +2220,16 @@ export default function ChatRoomPage() {
                       type="button"
                       onClick={sendMessage}
                       disabled={!stripHtml(inputHtml)}
-                      className="shrink-0 w-9 h-9 flex items-center justify-center bg-primary text-black rounded-[8px]
-                        hover:bg-white disabled:opacity-20 disabled:cursor-not-allowed
-                        transition-all cursor-pointer active:scale-95"
+                      className={`${PILL.primary} size-11 shrink-0 p-0`}
                       title="Send"
+                      aria-label="Send message"
                     >
-                      <Send size={13} />
+                      <Send aria-hidden="true" className="size-4" />
                     </button>
                   </div>
 
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-xs uppercase tracking-[0.1em] text-white/35">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-white/35">
                       {replyTarget ? "Reply mode" : "Ephemeral"}
                     </p>
                   </div>
@@ -2201,10 +2242,10 @@ export default function ChatRoomPage() {
       </div>
 
       <AlertDialog open={passcodeDialog.open} onOpenChange={(open) => setPasscodeDialog((prev) => ({ ...prev, open }))}>
-        <AlertDialogContent className="bg-black border border-white/15 text-white font-inconsolata">
+        <AlertDialogContent className={`w-[calc(100%-2rem)] max-w-lg rounded-[28px] border-white/15 p-5 text-white sm:p-6 ${GLASS.overlay}`}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-primary uppercase tracking-[0.1em]">Room Passcode</AlertDialogTitle>
-            <AlertDialogDescription className="text-white/60">
+            <AlertDialogTitle className="font-bitcount text-lg uppercase tracking-tight text-white">Room Passcode</AlertDialogTitle>
+            <AlertDialogDescription className="text-white/55">
               {passcodeDialog.message || "Enter the passcode for this room."}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -2212,11 +2253,12 @@ export default function ChatRoomPage() {
             type="password"
             value={passcodeInput}
             onChange={(e) => setPasscodeInput(e.target.value)}
-            className="h-10 w-full bg-black/50 border border-white/20 rounded-[8px] px-3 text-sm outline-none focus:border-primary/50"
+            className="h-12 w-full rounded-full border-white/10 bg-black/30 px-5 text-sm outline-none focus-visible:border-white/35 focus-visible:ring-2 focus-visible:ring-white/20"
             placeholder="Enter passcode"
           />
-          <AlertDialogFooter>
+          <AlertDialogFooter className="rounded-b-[28px] border-white/10 bg-white/[0.025]">
             <AlertDialogCancel
+              className={`${PILL.secondary} h-11 px-5`}
               onClick={() => {
                 setPasscodeInput("");
                 goToChatHistory();
@@ -2224,16 +2266,16 @@ export default function ChatRoomPage() {
             >
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction onClick={submitPasscodeJoin}>Join Room</AlertDialogAction>
+            <AlertDialogAction className={`${PILL.primary} h-11 px-5`} onClick={submitPasscodeJoin}>Join Room</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent className="bg-black border border-white/15 text-white font-inconsolata">
+        <AlertDialogContent className={`w-[calc(100%-2rem)] max-w-lg rounded-[28px] border-white/15 p-5 text-white sm:p-6 ${GLASS.overlay}`}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-red-400 uppercase tracking-[0.1em]">Delete Room</AlertDialogTitle>
-            <AlertDialogDescription className="text-white/60">
+            <AlertDialogTitle className="font-bitcount text-lg uppercase tracking-tight text-red-200">Delete Room</AlertDialogTitle>
+            <AlertDialogDescription className="text-white/55">
               This action cannot be undone. Everyone will lose access to this room.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -2241,13 +2283,14 @@ export default function ChatRoomPage() {
             type="text"
             value={deleteReason}
             onChange={(e) => setDeleteReason(e.target.value)}
-            className="h-10 w-full bg-black/50 border border-white/20 rounded-[8px] px-3 text-sm outline-none focus:border-red-400/60"
+            className="h-12 w-full rounded-full border-white/10 bg-black/30 px-5 text-sm outline-none focus-visible:border-red-300/35 focus-visible:ring-2 focus-visible:ring-red-300/15"
             placeholder="Tombstone reason (optional)"
           />
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogFooter className="rounded-b-[28px] border-white/10 bg-white/[0.025]">
+            <AlertDialogCancel className={`${PILL.secondary} h-11 px-5`}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
+              className="h-11 rounded-full px-5"
               onClick={() => {
                 setDeleteDialogOpen(false);
                 deleteRoom(false, deleteReason);
@@ -2260,12 +2303,12 @@ export default function ChatRoomPage() {
       </AlertDialog>
 
       <AlertDialog open={setPasscodeDialogOpen} onOpenChange={setSetPasscodeDialogOpen}>
-        <AlertDialogContent className="bg-black border border-white/15 text-white font-inconsolata">
+        <AlertDialogContent className={`w-[calc(100%-2rem)] max-w-lg rounded-[28px] border-white/15 p-5 text-white sm:p-6 ${GLASS.overlay}`}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-primary uppercase tracking-[0.1em]">
+            <AlertDialogTitle className="font-bitcount text-lg uppercase tracking-tight text-white">
               {roomSettings.has_passcode ? "Change Room Passcode" : "Set Room Passcode"}
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-white/60">
+            <AlertDialogDescription className="text-white/55">
               Set a passcode to restrict room joins.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -2273,21 +2316,21 @@ export default function ChatRoomPage() {
             type="password"
             value={newRoomPasscode}
             onChange={(e) => setNewRoomPasscode(e.target.value)}
-            className="h-10 w-full bg-black/50 border border-white/20 rounded-[8px] px-3 text-sm outline-none focus:border-primary/50"
+            className="h-12 w-full rounded-full border-white/10 bg-black/30 px-5 text-sm outline-none focus-visible:border-white/35 focus-visible:ring-2 focus-visible:ring-white/20"
             placeholder="Enter new passcode"
           />
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setNewRoomPasscode("")}>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={submitSetRoomPasscode}>Save Passcode</AlertDialogAction>
+          <AlertDialogFooter className="rounded-b-[28px] border-white/10 bg-white/[0.025]">
+            <AlertDialogCancel className={`${PILL.secondary} h-11 px-5`} onClick={() => setNewRoomPasscode("")}>Cancel</AlertDialogCancel>
+            <AlertDialogAction className={`${PILL.primary} h-11 px-5`} onClick={submitSetRoomPasscode}>Save Passcode</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
       <AlertDialog open={approveDialogOpen} onOpenChange={setApproveDialogOpen}>
-        <AlertDialogContent className="bg-black border border-white/15 text-white font-inconsolata">
+        <AlertDialogContent className={`w-[calc(100%-2rem)] max-w-lg rounded-[28px] border-white/15 p-5 text-white sm:p-6 ${GLASS.overlay}`}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-primary uppercase tracking-[0.1em]">Approve User</AlertDialogTitle>
-            <AlertDialogDescription className="text-white/60">
+            <AlertDialogTitle className="font-bitcount text-lg uppercase tracking-tight text-white">Approve User</AlertDialogTitle>
+            <AlertDialogDescription className="text-white/55">
               Enter the user ID to allow access to this room.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -2295,12 +2338,12 @@ export default function ChatRoomPage() {
             type="text"
             value={approveUserIdInput}
             onChange={(e) => setApproveUserIdInput(e.target.value)}
-            className="h-10 w-full bg-black/50 border border-white/20 rounded-[8px] px-3 text-sm outline-none focus:border-primary/50"
+            className="h-12 w-full rounded-full border-white/10 bg-black/30 px-5 text-sm outline-none focus-visible:border-white/35 focus-visible:ring-2 focus-visible:ring-white/20"
             placeholder="Enter user ID"
           />
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setApproveUserIdInput("")}>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={submitApproveUser}>Approve</AlertDialogAction>
+          <AlertDialogFooter className="rounded-b-[28px] border-white/10 bg-white/[0.025]">
+            <AlertDialogCancel className={`${PILL.secondary} h-11 px-5`} onClick={() => setApproveUserIdInput("")}>Cancel</AlertDialogCancel>
+            <AlertDialogAction className={`${PILL.primary} h-11 px-5`} onClick={submitApproveUser}>Approve</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -2316,10 +2359,10 @@ export default function ChatRoomPage() {
           }
         }}
       >
-        <AlertDialogContent className="bg-black border border-white/15 text-white font-inconsolata">
+        <AlertDialogContent className={`w-[calc(100%-2rem)] max-w-lg rounded-[28px] border-white/15 p-5 text-white sm:p-6 ${GLASS.overlay}`}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-red-400 uppercase tracking-[0.1em]">Delete Room</AlertDialogTitle>
-            <AlertDialogDescription className="text-white/60">
+            <AlertDialogTitle className="font-bitcount text-lg uppercase tracking-tight text-red-200">Delete Room</AlertDialogTitle>
+            <AlertDialogDescription className="text-white/55">
               This will delete the selected room and keep a tombstone reason for shared links.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -2327,13 +2370,14 @@ export default function ChatRoomPage() {
             type="text"
             value={historyDeleteReason}
             onChange={(e) => setHistoryDeleteReason(e.target.value)}
-            className="h-10 w-full bg-black/50 border border-white/20 rounded-[8px] px-3 text-sm outline-none focus:border-red-400/60"
+            className="h-12 w-full rounded-full border-white/10 bg-black/30 px-5 text-sm outline-none focus-visible:border-red-300/35 focus-visible:ring-2 focus-visible:ring-red-300/15"
             placeholder="Tombstone reason (optional)"
           />
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogFooter className="rounded-b-[28px] border-white/10 bg-white/[0.025]">
+            <AlertDialogCancel className={`${PILL.secondary} h-11 px-5`}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
+              className="h-11 rounded-full px-5"
               onClick={() => deleteRoomById(historyDeleteDialog.roomId, historyDeleteReason)}
             >
               Delete
@@ -2343,10 +2387,10 @@ export default function ChatRoomPage() {
       </AlertDialog>
 
       <AlertDialog open={pollDialogOpen} onOpenChange={setPollDialogOpen}>
-        <AlertDialogContent className="bg-black border border-white/15 text-white font-inconsolata max-w-lg">
+        <AlertDialogContent className={`w-[calc(100%-2rem)] max-w-xl rounded-[28px] border-white/15 p-5 text-white sm:p-6 ${GLASS.overlay}`}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-primary uppercase tracking-[0.1em]">Create Poll</AlertDialogTitle>
-            <AlertDialogDescription className="text-white/60">
+            <AlertDialogTitle className="font-bitcount text-lg uppercase tracking-tight text-white">Create Poll</AlertDialogTitle>
+            <AlertDialogDescription className="text-white/55">
               Ask a question and add options (one per line, max 8 options).
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -2354,37 +2398,37 @@ export default function ChatRoomPage() {
             type="text"
             value={pollQuestion}
             onChange={(e) => setPollQuestion(e.target.value)}
-            className="h-10 w-full bg-black/50 border border-white/20 rounded-[8px] px-3 text-sm outline-none focus:border-primary/50"
+            className="h-12 w-full rounded-full border-white/10 bg-black/30 px-5 text-sm outline-none focus-visible:border-white/35 focus-visible:ring-2 focus-visible:ring-white/20"
             placeholder="Poll question"
           />
           <textarea
             value={pollOptionsText}
             onChange={(e) => setPollOptionsText(e.target.value)}
-            className="min-h-[110px] w-full bg-black/50 border border-white/20 rounded-[8px] px-3 py-2 text-sm outline-none focus:border-primary/50"
+            className="min-h-[110px] w-full resize-y rounded-2xl border border-white/10 bg-black/30 px-5 py-4 text-sm outline-none focus-visible:border-white/35 focus-visible:ring-2 focus-visible:ring-white/20"
             placeholder={"Option 1\nOption 2\nOption 3"}
           />
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setPollChoiceMode("single")}
-              className={`px-3 py-1.5 text-xs uppercase tracking-[0.12em] rounded-[8px] border transition-colors ${pollChoiceMode === "single" ? "border-primary/60 bg-primary/20 text-primary" : "border-white/20 text-white/60 hover:border-primary/40 hover:text-white"}`}
+              className={pollChoiceMode === "single" ? `${PILL.active} h-9 px-4 text-xs` : `${PILL.subtle} h-9 px-4 text-xs`}
             >
               Single Choice
             </button>
             <button
               type="button"
               onClick={() => setPollChoiceMode("multiple")}
-              className={`px-3 py-1.5 text-xs uppercase tracking-[0.12em] rounded-[8px] border transition-colors ${pollChoiceMode === "multiple" ? "border-primary/60 bg-primary/20 text-primary" : "border-white/20 text-white/60 hover:border-primary/40 hover:text-white"}`}
+              className={pollChoiceMode === "multiple" ? `${PILL.active} h-9 px-4 text-xs` : `${PILL.subtle} h-9 px-4 text-xs`}
             >
               Multiple Choice
             </button>
           </div>
           {pollQuestion && (
-            <div className="pt-2 border-t border-white/10">
-              <p className="text-xs uppercase text-white/50 mb-2">Preview:</p>
+            <div className={`rounded-2xl border-t border-white/10 p-4 ${GLASS.subtle}`}>
+              <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.15em] text-white/50">Preview:</p>
               <div className="space-y-1">
                 <p className="text-sm text-white font-bold">{pollQuestion}</p>
-                <p className="text-[10px] uppercase tracking-[0.12em] text-primary/80">
+                <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">
                   {pollChoiceMode === "multiple" ? "Multiple choice" : "Single choice"}
                 </p>
                 {pollOptionsText
@@ -2393,7 +2437,7 @@ export default function ChatRoomPage() {
                   .filter(Boolean)
                   .slice(0, 8)
                   .map((opt, idx) => (
-                    <div key={idx} className="text-xs bg-white/5 border border-white/10 rounded px-2 py-1 text-white/70">
+                    <div key={idx} className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white/70">
                       {opt}
                     </div>
                   ))}
@@ -2404,36 +2448,36 @@ export default function ChatRoomPage() {
               </div>
             </div>
           )}
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={sendPoll}>Create</AlertDialogAction>
+          <AlertDialogFooter className="rounded-b-[28px] border-white/10 bg-white/[0.025]">
+            <AlertDialogCancel className={`${PILL.secondary} h-11 px-5`}>Cancel</AlertDialogCancel>
+            <AlertDialogAction className={`${PILL.primary} h-11 px-5`} onClick={sendPoll}>Create</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
       <AlertDialog open={gifDialogOpen} onOpenChange={setGifDialogOpen}>
-        <AlertDialogContent className="bg-black border border-white/15 text-white font-inconsolata max-w-2xl">
+        <AlertDialogContent className={`w-[calc(100%-2rem)] max-w-3xl rounded-[28px] border-white/15 p-5 text-white sm:p-6 ${GLASS.overlay}`}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-primary uppercase tracking-[0.1em] flex items-center gap-2">
-              <Sparkles size={14} /> GIF Picker
+            <AlertDialogTitle className="flex items-center gap-2 font-bitcount text-lg uppercase tracking-tight text-white">
+              <Sparkles aria-hidden="true" className="size-4" /> GIF Picker
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-white/60">
+            <AlertDialogDescription className="text-white/55">
               Search GIFs by keyword, or paste a direct URL below.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-3">
             <div className="relative">
-              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/35" />
+              <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-white/35" />
               <Input
                 type="text"
                 value={gifSearchTerm}
                 onChange={(e) => setGifSearchTerm(e.target.value)}
-                className="h-10 w-full bg-black/50 border border-white/20 rounded-[8px] pl-9 pr-3 text-sm outline-none focus:border-primary/50"
+                className="h-12 w-full rounded-full border-white/10 bg-black/30 pl-11 pr-5 text-sm outline-none focus-visible:border-white/35 focus-visible:ring-2 focus-visible:ring-white/20"
                 placeholder="Search GIFs"
               />
             </div>
 
-            <div className="max-h-72 overflow-y-auto pr-1" onScroll={handleGifListScroll}>
+            <div className="max-h-72 overflow-y-auto rounded-2xl pr-1" onScroll={handleGifListScroll}>
               {gifLoading ? (
                 <div className="py-8 flex items-center justify-center text-white/45 gap-2">
                   <Loader2 size={14} className="animate-spin" />
@@ -2442,19 +2486,19 @@ export default function ChatRoomPage() {
               ) : gifNotice ? (
                 <p className="text-xs text-white/45">{gifNotice}</p>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {gifResults.map((item) => (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => pickGif(item.url)}
-                      className="group overflow-hidden rounded-[10px] border border-white/10 bg-white/5 hover:border-primary/40 hover:bg-primary/10 transition-all text-left"
+                      className={`group overflow-hidden rounded-2xl text-left transition-colors hover:border-white/25 hover:bg-white/[0.08] ${GLASS.subtle}`}
                       title={item.title}
                     >
                       <img
                         src={item.previewUrl}
                         alt={item.title}
-                        className="h-28 w-full object-cover group-hover:scale-[1.02] transition-transform"
+                        className="h-28 w-full object-cover transition-transform motion-reduce:transition-none group-hover:scale-[1.02]"
                         loading="lazy"
                       />
                       <div className="px-2 py-1">
@@ -2475,19 +2519,19 @@ export default function ChatRoomPage() {
             </div>
 
             <div className="space-y-2">
-              <p className="text-[10px] uppercase tracking-[0.15em] text-white/35">Direct URL fallback</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-white/35">Direct URL fallback</p>
               <Input
                 type="text"
                 value={gifUrlInput}
                 onChange={(e) => setGifUrlInput(e.target.value)}
-                className="h-10 w-full bg-black/50 border border-white/20 rounded-[8px] px-3 text-sm outline-none focus:border-primary/50"
+                className="h-12 w-full rounded-full border-white/10 bg-black/30 px-5 text-sm outline-none focus-visible:border-white/35 focus-visible:ring-2 focus-visible:ring-white/20"
                 placeholder="https://..."
               />
             </div>
           </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={sendGif}>Send</AlertDialogAction>
+          <AlertDialogFooter className="rounded-b-[28px] border-white/10 bg-white/[0.025]">
+            <AlertDialogCancel className={`${PILL.secondary} h-11 px-5`}>Cancel</AlertDialogCancel>
+            <AlertDialogAction className={`${PILL.primary} h-11 px-5`} onClick={sendGif}>Send</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

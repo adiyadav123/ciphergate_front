@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
-import { motion } from "framer-motion";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   BookOpen,
@@ -14,6 +15,7 @@ import {
   FolderGit2,
   KeyRound,
   Lock,
+  Menu,
   MessageSquareText,
   Shield,
   Sparkles,
@@ -21,8 +23,13 @@ import {
   Terminal,
   TimerReset,
   Wrench,
+  X,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { PILL } from "@/lib/glass";
+import LiquidPill from "@/components/ui/liquid-pill";
+
+const DRAWER_MOTION =
+  "origin-top-right transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none";
 
 const keyStats = [
   { label: "Frontend", value: "Next.js App Router" },
@@ -42,7 +49,8 @@ const researchSections = [
       "The project is implemented as a Next.js frontend paired with a FastAPI backend backed by Supabase/PostgreSQL. The codebase uses client-side session checks, MFA re-authentication windows, encrypted payload storage, and a lightweight security hardening guard to reduce casual misuse. The result is not merely a chat app with extras; it is a compact secure operating environment for personal credentials, notes, temporary data exchange, and instructional material.",
       "This paper documents the implemented system as it exists in the repository. It covers architecture, feature inventory, algorithms, mathematical models, threat assumptions, file-level responsibilities, and the design methods used to assemble the system. Where relevant, the discussion maps directly to concrete files and endpoints so the paper can function as a technical record rather than a product summary.",
     ],
-    callout: "The application is intentionally split between persistent, encrypted user data and transient, session-bound state.",
+    callout:
+      "The application is intentionally split between persistent, encrypted user data and transient, session-bound state.",
     highlights: [
       "Encrypted persistence is reserved for long-lived user data.",
       "Transient state is used where content should disappear by design.",
@@ -167,7 +175,7 @@ const researchSections = [
     paragraphs: [
       "Password generation is handled by `dashboard_manager.py`, which mutates a base string, optionally applies leetspeak substitutions, mixes uppercase and digits, fills the remainder with characters from a configurable pool, and shuffles the result. The generator is intentionally deterministic in structure but stochastic in output, which is appropriate for unique password variants.",
       "The generator page exposes controls for length, uppercase inclusion, numeric inclusion, special characters, ambiguous character exclusion, and count. This makes the tool useful for real-world password policy adaptation instead of forcing a single rigid format. The frontend also includes strength estimation logic and crack-time feedback so the user can see how a choice changes the effective search space.",
-      "The mathematical basis is straightforward: a password with alphabet size $|\Sigma|$ and length $L$ has an idealized entropy of $H = L \log_2 |\Sigma|$ bits. In practice, the generator increases robustness by mixing symbol classes, avoiding ambiguous glyphs, and preventing trivial base-string reuse. The goal is not to claim perfect unpredictability, but to improve resistance against both human guessing and automated brute force.",
+      "The mathematical basis is straightforward: a password with alphabet size $|\\Sigma|$ and length $L$ has an idealized entropy of $H = L \\log_2 |\\Sigma|$ bits. In practice, the generator increases robustness by mixing symbol classes, avoiding ambiguous glyphs, and preventing trivial base-string reuse. The goal is not to claim perfect unpredictability, but to improve resistance against both human guessing and automated brute force.",
     ],
     formula: "H = L × log2(|Σ|)",
     highlights: [
@@ -240,7 +248,7 @@ const researchSections = [
     icon: BrainCircuit,
     paragraphs: [
       "CipherGate uses a few simple but important mathematical models. Password entropy is approximated from the size of the allowed character set and the output length. TOTP uses a time counter and HMAC-based truncation to map a shared secret and time window into a 6-digit code. Breach checking uses the k-anonymity property so the system can query a prefix without sending the full hash.",
-      "The password generator can be understood as a composition of constrained random processes. Let $\Sigma$ be the allowed alphabet after exclusions, let $L$ be the desired length, and let $S$ be the mutated seed. The output string is assembled by mutating $S$, filling the remaining slots uniformly from $\Sigma$, and then applying a Fisher-Yates shuffle. The result is not a cryptographic proof of unpredictability, but it is a meaningful improvement over a naive base-string transform.",
+      "The password generator can be understood as a composition of constrained random processes. Let $\\Sigma$ be the allowed alphabet after exclusions, let $L$ be the desired length, and let $S$ be the mutated seed. The output string is assembled by mutating $S$, filling the remaining slots uniformly from $\\Sigma$, and then applying a Fisher-Yates shuffle. The result is not a cryptographic proof of unpredictability, but it is a meaningful improvement over a naive base-string transform.",
       "Recovery keys are derived from a structured hash pipeline. The backend combines a user identifier, email, and server-side secret material, hashes the seed with SHA-256, base32-encodes the digest, removes padding, and chunks the output into readable blocks. That produces a reproducible offline recovery artifact without exposing the raw derivation inputs to the client.",
     ],
     formulas: [
@@ -433,82 +441,123 @@ const EMPHASIS_TERMS = [
   "ephemeral",
 ];
 
-function renderEmphasizedText(text) {
+const EMPHASIS_PATTERN = new RegExp(
+  `(${EMPHASIS_TERMS.slice()
+    .sort((a, b) => b.length - a.length)
+    .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|")})`,
+  "gi"
+);
+
+const INLINE_TOKEN_PATTERN = /(`[^`]+`|\$[^$]+\$)/g;
+
+/**
+ * Formats inline backtick references as Geist Mono code chips while leaving
+ * `$...$` LaTeX untouched for MathJax, and applies restrained contrast emphasis.
+ */
+function renderFormattedText(text) {
   if (!text) return text;
 
-  const escaped = EMPHASIS_TERMS
-    .slice()
-    .sort((a, b) => b.length - a.length)
-    .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return text.split(INLINE_TOKEN_PATTERN).map((chunk, chunkIdx) => {
+    if (chunk.startsWith("`") && chunk.endsWith("`") && chunk.length > 2) {
+      return (
+        <code
+          key={`code-${chunkIdx}`}
+          className="rounded-md border border-[#262626] bg-[#191919] px-1.5 py-0.5 font-mono text-[0.84em] text-[#FAFAFA] print:border-neutral-300 print:bg-neutral-100 print:text-neutral-900"
+        >
+          {chunk.slice(1, -1)}
+        </code>
+      );
+    }
 
-  const pattern = new RegExp(`(${escaped.join("|")})`, "gi");
-  const parts = text.split(pattern);
+    if (chunk.startsWith("$") && chunk.endsWith("$") && chunk.length > 2) {
+      return <span key={`math-${chunkIdx}`}>{chunk}</span>;
+    }
 
-  return parts.map((part, idx) => {
-    const isEmphasis = EMPHASIS_TERMS.some((term) => term.toLowerCase() === part.toLowerCase());
-    if (!isEmphasis) return <span key={`${part}-${idx}`}>{part}</span>;
-    return (
-      <span key={`${part}-${idx}`} className="text-primary font-medium">
-        {part}
-      </span>
-    );
+    return chunk.split(EMPHASIS_PATTERN).map((part, partIdx) => {
+      const isEmphasis = EMPHASIS_TERMS.some(
+        (term) => term.toLowerCase() === part.toLowerCase()
+      );
+      if (!isEmphasis) return <span key={`txt-${chunkIdx}-${partIdx}`}>{part}</span>;
+      return (
+        <span
+          key={`em-${chunkIdx}-${partIdx}`}
+          className="font-medium text-[#FAFAFA] print:text-neutral-950"
+        >
+          {part}
+        </span>
+      );
+    });
   });
 }
 
-function SectionCard({ section }) {
+function SectionBlock({ section, index }) {
   const Icon = section.icon;
+  const num = String(index + 1).padStart(2, "0");
 
   return (
-    <motion.section
+    <section
       id={section.id}
-      initial={{ opacity: 0, y: 18 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-80px" }}
-      transition={{ duration: 0.45 }}
-      className="rounded-[22px] border border-white/10 bg-[rgba(18,18,20,0.82)] p-6 sm:p-7 shadow-2xl"
+      className="scroll-mt-24 border-t border-[#262626] pt-10 first:border-t-0 first:pt-0 print:break-inside-avoid-page print:border-neutral-200"
     >
-      <div className="flex items-center gap-3 mb-5">
-        <div className="rounded-xl border border-primary/25 bg-primary/10 p-2 text-primary">
-          <Icon size={18} />
+      <div className="mb-6 flex items-start gap-4">
+        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#262626] bg-[#111111] text-[#A1A1AA] print:border-neutral-300 print:bg-neutral-100 print:text-neutral-700">
+          <Icon size={16} aria-hidden="true" />
         </div>
-        <div>
-          <p className="text-[10px] uppercase tracking-[0.28em] text-primary/65">{section.eyebrow}</p>
-          <h2 className="mt-1 text-2xl sm:text-3xl font-bitcount uppercase text-white">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-[#71717A] print:text-neutral-500">
+            <span>{num}</span>
+            <span aria-hidden="true">/</span>
+            <span>{section.eyebrow}</span>
+          </div>
+          <h2 className="mt-1.5 text-2xl font-medium tracking-tight text-[#FAFAFA] sm:text-[1.75rem] sm:leading-tight print:text-neutral-950">
             {section.title}
           </h2>
         </div>
       </div>
 
-      <div className="space-y-4 text-sm leading-7 text-white/72">
-        {section.paragraphs.map((paragraph) => (
-          <p key={paragraph.slice(0, 24)}>{renderEmphasizedText(paragraph)}</p>
+      <div className="max-w-[70ch] space-y-4 text-[0.95rem] leading-[1.78] text-[#A1A1AA] print:max-w-none print:text-neutral-700">
+        {section.paragraphs.map((paragraph, pIdx) => (
+          <p key={`${section.id}-p-${pIdx}`}>{renderFormattedText(paragraph)}</p>
         ))}
       </div>
 
       {section.bullets?.length ? (
-        <div className="mt-5 grid gap-2 sm:grid-cols-2">
-          {section.bullets.map((bullet) => (
-            <div key={bullet} className="rounded-xl border border-white/8 bg-black/30 px-4 py-3 text-sm text-white/75">
-              <div className="flex items-start gap-2">
-                <CheckCircle2 size={14} className="mt-1 shrink-0 text-primary" />
-                <span>{bullet}</span>
-              </div>
-            </div>
+        <ul className="mt-6 grid max-w-[74ch] gap-2.5 sm:grid-cols-2 print:max-w-none">
+          {section.bullets.map((bullet, bIdx) => (
+            <li
+              key={`${section.id}-b-${bIdx}`}
+              className="flex items-start gap-2.5 rounded-xl border border-[#262626] bg-[#111111] px-4 py-3 text-sm leading-relaxed text-[#A1A1AA] print:border-neutral-200 print:bg-neutral-50 print:text-neutral-700"
+            >
+              <CheckCircle2
+                size={14}
+                aria-hidden="true"
+                className="mt-1 shrink-0 text-[#71717A]"
+              />
+              <span>{renderFormattedText(bullet)}</span>
+            </li>
           ))}
-        </div>
+        </ul>
       ) : null}
 
       {section.formula ? (
-        <div className="mt-5 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-white/80">
-          <p className="text-[10px] uppercase tracking-[0.22em] text-primary/60 mb-1">Core formula</p>
-          <code className="font-mono text-primary">{section.formula}</code>
+        <div className="mt-6 max-w-[70ch] overflow-x-auto rounded-xl border border-[#262626] bg-[#111111] px-4 py-3.5 print:max-w-none print:border-neutral-200 print:bg-neutral-50">
+          <p className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
+            Core formula
+          </p>
+          <code className="block font-mono text-sm text-[#FAFAFA] print:text-neutral-900">
+            {section.formula}
+          </code>
         </div>
       ) : null}
 
       {section.formulas?.length ? (
-        <div className="mt-5 grid gap-2 md:grid-cols-2">
+        <div className="mt-6 grid max-w-[74ch] gap-2.5 md:grid-cols-2 print:max-w-none">
           {section.formulas.map((formula) => (
-            <div key={formula} className="rounded-xl border border-white/8 bg-black/30 px-4 py-3 text-sm text-white/75 font-mono">
+            <div
+              key={formula}
+              className="overflow-x-auto rounded-xl border border-[#262626] bg-[#111111] px-4 py-3 font-mono text-[0.82rem] leading-relaxed text-[#FAFAFA] print:border-neutral-200 print:bg-neutral-50 print:text-neutral-900"
+            >
               {formula}
             </div>
           ))}
@@ -516,61 +565,122 @@ function SectionCard({ section }) {
       ) : null}
 
       {section.callout ? (
-        <div className="mt-5 rounded-xl border border-primary/20 bg-black/35 px-4 py-3 text-sm text-white/70">
-          <span className="text-primary">Key observation:</span> {section.callout}
+        <blockquote className="mt-6 max-w-[70ch] border-l-2 border-[#FAFAFA]/40 bg-[#111111]/60 px-4 py-3 text-sm leading-relaxed text-[#FAFAFA]/90 print:max-w-none print:border-neutral-400 print:bg-neutral-50 print:text-neutral-800">
+          <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-[#71717A]">
+            Key observation:{" "}
+          </span>
+          {section.callout}
+        </blockquote>
+      ) : null}
+
+      {section.highlights?.length ? (
+        <div className="mt-6 flex max-w-[70ch] flex-col gap-1.5 border-l border-[#262626] pl-4 text-xs leading-relaxed text-[#71717A] print:max-w-none print:border-neutral-300 print:text-neutral-600">
+          {section.highlights.map((item) => (
+            <p key={item}>{item}</p>
+          ))}
         </div>
       ) : null}
-    </motion.section>
-  );
-}
-
-function MetricPill({ label, value }) {
-  return (
-    <div className="rounded-2xl border border-white/10 bg-white/3 px-4 py-3">
-      <p className="text-[10px] uppercase tracking-[0.22em] text-white/35">{label}</p>
-      <p className="mt-1 text-sm text-white/85">{value}</p>
-    </div>
+    </section>
   );
 }
 
 export default function ResearchPapersPage() {
   const router = useRouter();
   const paperRef = useRef(null);
+  const [menu, setMenu] = useState(false);
+  const [activeId, setActiveId] = useState(researchSections[0].id);
 
   const toc = useMemo(
-    () => researchSections.map((section) => ({ id: section.id, title: section.eyebrow })),
-    [],
+    () =>
+      researchSections.map((section, idx) => ({
+        id: section.id,
+        title: section.eyebrow,
+        num: String(idx + 1).padStart(2, "0"),
+      })),
+    []
   );
+
+  useEffect(() => {
+    if (!menu) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setMenu(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [menu]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("IntersectionObserver" in window)) {
+      return;
+    }
+
+    const targets = researchSections
+      .map((s) => document.getElementById(s.id))
+      .filter(Boolean);
+
+    if (!targets.length) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]?.target?.id) {
+          setActiveId(visible[0].target.id);
+        }
+      },
+      { rootMargin: "-15% 0px -70% 0px", threshold: 0 }
+    );
+
+    targets.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
 
+    const runTypeset = async () => {
+      if (cancelled || !paperRef.current || !window.MathJax?.typesetPromise) return;
+      try {
+        await window.MathJax.typesetPromise([paperRef.current]);
+      } catch {
+        // Ignore transient MathJax cancellation during rapid unmount
+      }
+    };
+
     const loadMathJax = () => {
       if (typeof window === "undefined") return;
 
-      window.MathJax = {
-        ...(window.MathJax || {}),
-        tex: {
-          inlineMath: [["$", "$"], ["\\(", "\\)"]],
-          displayMath: [["$$", "$$"], ["\\[", "\\]"]],
-          processEscapes: true,
-        },
-        options: {
-          skipHtmlTags: ["script", "noscript", "style", "textarea", "pre", "code"],
-        },
-        chtml: {
-          scale: 0.97,
-        },
-      };
-
-      const runTypeset = async () => {
-        if (cancelled || !paperRef.current || !window.MathJax?.typesetPromise) return;
-        await window.MathJax.typesetPromise([paperRef.current]);
-      };
+      if (!window.MathJax?.typesetPromise) {
+        window.MathJax = {
+          ...(window.MathJax || {}),
+          tex: {
+            inlineMath: [
+              ["$", "$"],
+              ["\\(", "\\)"],
+            ],
+            displayMath: [
+              ["$$", "$$"],
+              ["\\[", "\\]"],
+            ],
+            processEscapes: true,
+          },
+          options: {
+            skipHtmlTags: ["script", "noscript", "style", "textarea", "pre", "code"],
+          },
+          chtml: {
+            scale: 0.97,
+          },
+        };
+      }
 
       const existingScript = document.getElementById("mathjax-script");
       if (existingScript) {
-        runTypeset().catch(() => {});
+        if (window.MathJax?.typesetPromise) {
+          runTypeset();
+        } else {
+          existingScript.addEventListener("load", runTypeset, { once: true });
+        }
         return;
       }
 
@@ -578,9 +688,7 @@ export default function ResearchPapersPage() {
       script.id = "mathjax-script";
       script.src = "https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js";
       script.async = true;
-      script.onload = () => {
-        runTypeset().catch(() => {});
-      };
+      script.addEventListener("load", runTypeset, { once: true });
       document.head.appendChild(script);
     };
 
@@ -588,86 +696,249 @@ export default function ResearchPapersPage() {
 
     return () => {
       cancelled = true;
+      const existingScript = document.getElementById("mathjax-script");
+      if (existingScript) {
+        existingScript.removeEventListener("load", runTypeset);
+      }
     };
   }, []);
 
   return (
-    <div ref={paperRef} className="min-h-screen bg-black text-white font-inconsolata selection:bg-primary/30 scroll-smooth">
-      <header className="no-print sticky top-0 z-40 border-b border-white/10 bg-black/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-6 py-4">
-          <button
-            type="button"
-            onClick={() => router.push("/dashboard")}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/3 px-3 py-2 text-xs uppercase tracking-[0.18em] text-white/70 transition-colors hover:border-primary/40 hover:text-primary"
-          >
-            <ArrowLeft size={14} /> Dashboard
-          </button>
+    <div
+      ref={paperRef}
+      className="min-h-svh overflow-x-clip bg-[#090909] font-sans text-[#FAFAFA] selection:bg-white/20 selection:text-[#FAFAFA] scroll-smooth print:bg-white print:text-neutral-900 [&_.mjx-container]:max-w-full [&_.mjx-container]:overflow-x-auto"
+    >
+      {menu && (
+        <button
+          type="button"
+          aria-label="Close navigation menu"
+          onClick={() => setMenu(false)}
+          className="fixed inset-0 z-30 cursor-default bg-black/50 backdrop-blur-[2px] lg:hidden print:hidden"
+        />
+      )}
 
-          <div className="flex items-center gap-2 text-primary">
-            <FileText size={16} />
-            <span className="text-xs uppercase tracking-[0.28em] text-primary/80">Research Papers</span>
+      {/* Desktop sticky top bar */}
+      <header className="no-print sticky top-0 z-40 hidden border-b border-[#262626] bg-[#090909]/85 backdrop-blur-xl lg:block print:hidden">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-6 xl:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link
+              href="/dashboard"
+              className="font-bitcount text-xl leading-none text-[#FAFAFA] transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FAFAFA]"
+            >
+              CipherGate
+            </Link>
+            <span aria-hidden="true" className="text-[#262626]">
+              /
+            </span>
+            <div className="flex items-center gap-2 text-xs font-medium text-[#A1A1AA]">
+              <FileText size={14} aria-hidden="true" className="text-[#71717A]" />
+              <span className="truncate">Research Papers</span>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => router.push("/dashboard/secrets")}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/3 px-3 py-2 text-xs uppercase tracking-[0.18em] text-white/70 transition-colors hover:border-primary/40 hover:text-primary"
-          >
-            <KeyRound size={14} /> Secrets
-          </button>
+          <nav aria-label="Document actions" className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push("/dashboard/secrets")}
+              className={`${PILL.ghost} ${PILL.sm}`}
+            >
+              <KeyRound size={14} aria-hidden="true" />
+              Secrets
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push("/dashboard")}
+              className={`${PILL.secondary} ${PILL.sm}`}
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              Dashboard
+            </button>
+          </nav>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-6 py-10 sm:py-14">
-        <section className="relative overflow-hidden rounded-[28px] border border-white/10 bg-[linear-gradient(180deg,rgba(19,19,21,0.95),rgba(11,11,12,0.95))] px-6 py-10 sm:px-10">
-          <div className="absolute inset-0 opacity-30">
-            <div className="absolute -right-20 top-0 h-64 w-64 rounded-full bg-primary/10 blur-3xl" />
-            <div className="absolute bottom-0 left-0 h-64 w-64 rounded-full bg-blue-500/10 blur-3xl" />
-          </div>
+      {/* Small-screen magnetic liquid-glass header */}
+      <header className="no-print fixed inset-x-0 top-0 z-40 px-4 py-4 lg:hidden print:hidden">
+        <div className="flex items-start justify-between">
+          <LiquidPill className="rounded-full">
+            <Link
+              href="/dashboard"
+              className={`${PILL.ghost} h-12 px-5 font-bitcount !text-xl text-[#FAFAFA]`}
+            >
+              CipherGate
+            </Link>
+          </LiquidPill>
+          <LiquidPill className="rounded-full">
+            <button
+              type="button"
+              onClick={() => setMenu((prev) => !prev)}
+              aria-expanded={menu}
+              aria-controls="research-mobile-menu"
+              aria-label={menu ? "Close menu" : "Open menu"}
+              className={`${PILL.ghost} h-12 w-12 p-0 text-[#FAFAFA]`}
+            >
+              {menu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </LiquidPill>
+        </div>
 
-          <div className="relative grid gap-8 lg:grid-cols-[1.4fr_0.9fr] lg:items-end">
+        <div
+          id="research-mobile-menu"
+          className={`absolute right-4 top-20 w-72 lg:hidden ${DRAWER_MOTION} ${
+            menu
+              ? "visible scale-100 opacity-100"
+              : "pointer-events-none invisible scale-50 opacity-0"
+          }`}
+        >
+          <LiquidPill pull={0.08} className="rounded-[28px] !bg-[#101010]/85">
+            <div className="flex max-h-[75svh] flex-col p-2">
+              <div className="flex flex-col gap-1 pb-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenu(false);
+                    router.push("/dashboard");
+                  }}
+                  className={`${PILL.ghost} h-11 justify-start px-4 text-sm`}
+                >
+                  <ArrowLeft size={15} aria-hidden="true" />
+                  Dashboard
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenu(false);
+                    router.push("/dashboard/secrets");
+                  }}
+                  className={`${PILL.ghost} h-11 justify-start px-4 text-sm`}
+                >
+                  <KeyRound size={15} aria-hidden="true" />
+                  One-Time Secrets
+                </button>
+              </div>
+
+              <div className="border-t border-[#262626] px-2 pt-2">
+                <p className="px-2 pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
+                  Jump to section
+                </p>
+                <nav
+                  aria-label="Mobile table of contents"
+                  className="flex max-h-[42svh] flex-col gap-0.5 overflow-y-auto pr-1"
+                >
+                  {toc.map((entry) => (
+                    <a
+                      key={entry.id}
+                      href={`#${entry.id}`}
+                      onClick={() => setMenu(false)}
+                      className={`flex items-center gap-2.5 rounded-full px-3 py-2 text-xs transition ${
+                        activeId === entry.id
+                          ? "bg-[#202020] font-medium text-[#FAFAFA]"
+                          : "text-[#A1A1AA] hover:bg-[#191919] hover:text-[#FAFAFA]"
+                      }`}
+                    >
+                      <span className="font-mono text-[10px] text-[#71717A]">
+                        {entry.num}
+                      </span>
+                      <span className="truncate">{entry.title}</span>
+                    </a>
+                  ))}
+                </nav>
+              </div>
+            </div>
+          </LiquidPill>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-4 pt-24 pb-16 sm:px-6 lg:pt-12 xl:px-8 print:px-0 print:py-0">
+        {/* Editorial title sheet */}
+        <section className="rounded-2xl border border-[#262626] bg-[#111111] p-6 sm:p-10 print:rounded-none print:border-0 print:border-b print:border-neutral-300 print:bg-white print:p-0 print:pb-6">
+          <div className="grid gap-8 lg:grid-cols-[1.45fr_0.95fr] lg:items-end">
             <div>
-              <p className="text-[10px] uppercase tracking-[0.32em] text-primary/70">CipherGate Technical Report</p>
-              <h1 className="mt-3 max-w-3xl text-4xl font-bitcount uppercase leading-none text-white sm:text-6xl">
+              <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#71717A] print:text-neutral-500">
+                CipherGate Technical Report
+              </p>
+              <h1 className="mt-3 max-w-3xl text-3xl font-semibold leading-[1.12] tracking-tight text-[#FAFAFA] sm:text-5xl print:text-neutral-950">
                 A long-form technical paper on the product, methods, math, and implementation
               </h1>
-              <p className="mt-4 text-xs uppercase tracking-[0.2em] text-primary/75">
+              <p className="mt-4 font-mono text-xs text-[#71717A] print:text-neutral-600">
                 Built on collaborative implementation work by Aditi Shukla and Aditya.
               </p>
-              <p className="mt-5 max-w-3xl text-sm leading-7 text-white/70 sm:text-base">
+              <p className="mt-5 max-w-[68ch] text-sm leading-7 text-[#A1A1AA] sm:text-[0.95rem] print:text-neutral-700">
                 This page is written as a formal research-style report. It explains the live CipherGate codebase in detail, from the landing page and dashboard through the vault, MFA, recovery, chat, one-time secrets, security guide, and backend API design.
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626] print:border-neutral-300 print:bg-neutral-300">
               {keyStats.map((stat) => (
-                <MetricPill key={stat.label} label={stat.label} value={stat.value} />
+                <div
+                  key={stat.label}
+                  className="bg-[#090909] p-4 print:bg-neutral-50"
+                >
+                  <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
+                    {stat.label}
+                  </dt>
+                  <dd className="mt-1.5 text-sm font-medium text-[#FAFAFA] print:text-neutral-900">
+                    {stat.value}
+                  </dd>
+                </div>
               ))}
-            </div>
+            </dl>
           </div>
         </section>
 
-        <section className="no-print mt-8 grid gap-4 rounded-[22px] border border-white/10 bg-[rgba(18,18,20,0.75)] p-5 lg:grid-cols-4">
-          {toc.map((entry) => (
-            <a
-              key={entry.id}
-              href={`#${entry.id}`}
-              className="flex items-center justify-between rounded-xl border border-white/8 bg-black/30 px-4 py-3 text-xs uppercase tracking-[0.18em] text-white/65 transition-colors hover:border-primary/35 hover:text-primary"
-            >
-              <span>{entry.title}</span>
-              <ChevronRight size={13} />
-            </a>
-          ))}
-        </section>
+        {/* Compact TOC strip on tablet/mobile (below xl) */}
+        <nav
+          aria-label="Table of contents"
+          className="no-print mt-6 rounded-2xl border border-[#262626] bg-[#111111] p-4 xl:hidden print:hidden"
+        >
+          <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
+            Contents
+          </p>
+          <div className="grid gap-1.5 sm:grid-cols-2 md:grid-cols-3">
+            {toc.map((entry) => (
+              <a
+                key={entry.id}
+                href={`#${entry.id}`}
+                className="flex items-center justify-between gap-2 rounded-lg border border-transparent bg-[#090909] px-3 py-2 text-xs text-[#A1A1AA] transition hover:border-[#262626] hover:bg-[#202020] hover:text-[#FAFAFA]"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="font-mono text-[10px] text-[#71717A]">
+                    {entry.num}
+                  </span>
+                  <span className="truncate">{entry.title}</span>
+                </span>
+                <ChevronRight
+                  size={13}
+                  aria-hidden="true"
+                  className="shrink-0 text-[#71717A]"
+                />
+              </a>
+            ))}
+          </div>
+        </nav>
 
-        <section className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {/* Endpoint family overview */}
+        <section
+          aria-label="Endpoint families"
+          className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4 print:grid-cols-2"
+        >
           {endpointGroups.map((group) => (
-            <div key={group.title} className="rounded-[22px] border border-white/10 bg-[rgba(18,18,20,0.78)] p-5">
-              <p className="text-[10px] uppercase tracking-[0.26em] text-primary/65">Endpoint family</p>
-              <h3 className="mt-2 text-xl font-bitcount uppercase text-white">{group.title}</h3>
-              <ul className="mt-4 space-y-2 text-sm text-white/70">
+            <div
+              key={group.title}
+              className="rounded-2xl border border-[#262626] bg-[#111111] p-5 print:break-inside-avoid print:border-neutral-300 print:bg-white"
+            >
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
+                Endpoint family
+              </p>
+              <h2 className="mt-1.5 text-base font-medium tracking-tight text-[#FAFAFA] print:text-neutral-950">
+                {group.title}
+              </h2>
+              <ul className="mt-4 space-y-2 border-t border-[#262626] pt-4 text-xs leading-relaxed text-[#A1A1AA] print:border-neutral-200 print:text-neutral-700">
                 {group.items.map((item) => (
-                  <li key={item} className="rounded-lg border border-white/8 bg-black/25 px-3 py-2">
+                  <li
+                    key={item}
+                    className="rounded-lg bg-[#090909] px-3 py-2 font-mono text-[11px] text-[#A1A1AA] print:bg-neutral-50 print:text-neutral-800"
+                  >
                     {item}
                   </li>
                 ))}
@@ -676,102 +947,209 @@ export default function ResearchPapersPage() {
           ))}
         </section>
 
-        <div className="mt-8 space-y-6">
-          {researchSections.map((section) => (
-            <SectionCard key={section.id} section={section} />
-          ))}
-        </div>
+        {/* Main reading layout with sticky desktop sidebar TOC */}
+        <div className="mt-12 grid gap-12 xl:grid-cols-[220px_minmax(0,1fr)] print:block">
+          <aside className="no-print hidden xl:block print:hidden">
+            <nav
+              aria-label="Table of contents"
+              className="sticky top-24 max-h-[calc(100svh-8rem)] overflow-y-auto pr-2"
+            >
+              <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.16em] text-[#71717A]">
+                Contents
+              </p>
+              <ul className="border-l border-[#262626]">
+                {toc.map((entry) => {
+                  const isActive = activeId === entry.id;
+                  return (
+                    <li key={entry.id}>
+                      <a
+                        href={`#${entry.id}`}
+                        aria-current={isActive ? "true" : undefined}
+                        className={`-ml-px flex items-center gap-2.5 border-l py-1.5 pl-3.5 text-xs transition ${
+                          isActive
+                            ? "border-[#FAFAFA] font-medium text-[#FAFAFA]"
+                            : "border-transparent text-[#71717A] hover:border-[#71717A] hover:text-[#A1A1AA]"
+                        }`}
+                      >
+                        <span className="font-mono text-[10px] tabular-nums opacity-70">
+                          {entry.num}
+                        </span>
+                        <span className="truncate">{entry.title}</span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+          </aside>
 
-        <section className="mt-8 rounded-[22px] border border-white/10 bg-[rgba(18,18,20,0.82)] p-6 sm:p-7">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="rounded-xl border border-primary/25 bg-primary/10 p-2 text-primary">
-              <Table2 size={18} />
-            </div>
-            <div>
-              <p className="text-[10px] uppercase tracking-[0.28em] text-primary/65">Appendix A</p>
-              <h2 className="mt-1 text-2xl sm:text-3xl font-bitcount uppercase text-white">File inventory and role summary</h2>
-            </div>
-          </div>
+          <div className="min-w-0 space-y-12">
+            {researchSections.map((section, index) => (
+              <SectionBlock
+                key={section.id}
+                section={section}
+                index={index}
+              />
+            ))}
 
-          <div className="overflow-hidden rounded-2xl border border-white/10">
-            <div className="grid grid-cols-[1.2fr_2fr_0.5fr] bg-white/5 px-4 py-3 text-[10px] uppercase tracking-[0.2em] text-white/45">
-              <div>File</div>
-              <div>Role</div>
-              <div className="text-right">Lines</div>
-            </div>
-            <div className="divide-y divide-white/8">
-              {fileInventory.map(([file, role, lines]) => (
-                <div key={file} className="grid grid-cols-[1.2fr_2fr_0.5fr] gap-4 px-4 py-3 text-sm leading-6">
-                  <div className="font-mono text-primary/90">{file}</div>
-                  <div className="text-white/70">{role}</div>
-                  <div className="text-right font-mono text-white/80">{lines}</div>
+            {/* Appendix A: responsive semantic table */}
+            <section className="scroll-mt-24 border-t border-[#262626] pt-10 print:border-neutral-200">
+              <div className="mb-6 flex items-start gap-4">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#262626] bg-[#111111] text-[#A1A1AA] print:border-neutral-300 print:bg-neutral-100">
+                  <Table2 size={16} aria-hidden="true" />
                 </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="mt-8 grid gap-4 lg:grid-cols-2">
-          <div className="rounded-[22px] border border-white/10 bg-[rgba(18,18,20,0.82)] p-6">
-            <div className="flex items-center gap-3 mb-5">
-              <div className="rounded-xl border border-primary/25 bg-primary/10 p-2 text-primary">
-                <Terminal size={18} />
+                <div>
+                  <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#71717A]">
+                    Appendix A
+                  </p>
+                  <h2 className="mt-1.5 text-2xl font-medium tracking-tight text-[#FAFAFA] sm:text-[1.75rem] print:text-neutral-950">
+                    File inventory and role summary
+                  </h2>
+                </div>
               </div>
-              <h2 className="text-2xl font-bitcount uppercase text-white">Methods used in the project</h2>
-            </div>
-            <ul className="space-y-3 text-sm leading-6 text-white/70">
-              <li className="rounded-xl border border-white/8 bg-black/25 px-4 py-3">Layered authentication with password verification, TOTP MFA, and time-bound reauth prompts.</li>
-              <li className="rounded-xl border border-white/8 bg-black/25 px-4 py-3">Client-server separation with Next.js pages acting as UX shells over a FastAPI API.</li>
-              <li className="rounded-xl border border-white/8 bg-black/25 px-4 py-3">Event-driven UI updates in chat through optimistic sends, presence polling, and typing indicators.</li>
-              <li className="rounded-xl border border-white/8 bg-black/25 px-4 py-3">HTML sanitization before rendering rich note and message content.</li>
-              <li className="rounded-xl border border-white/8 bg-black/25 px-4 py-3">Best-effort browser hardening to reduce casual inspection of sensitive dashboard routes.</li>
-              <li className="rounded-xl border border-white/8 bg-black/25 px-4 py-3">Ephemeral storage patterns for one-time notes and room state that should not survive indefinitely.</li>
-            </ul>
-          </div>
 
-          <div className="rounded-[22px] border border-white/10 bg-[rgba(18,18,20,0.82)] p-6">
-            <div className="flex items-center gap-3 mb-5">
-              <div className="rounded-xl border border-primary/25 bg-primary/10 p-2 text-primary">
-                <Calculator size={18} />
+              <div className="overflow-x-auto rounded-2xl border border-[#262626] bg-[#111111] print:border-neutral-300 print:bg-white">
+                <table className="w-full min-w-[640px] border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-[#262626] bg-[#191919]/70 font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A] print:border-neutral-300 print:bg-neutral-100 print:text-neutral-600">
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        File
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        Role
+                      </th>
+                      <th scope="col" className="px-4 py-3 text-right font-medium">
+                        Lines
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#262626] text-sm print:divide-neutral-200">
+                    {fileInventory.map(([file, role, lines]) => (
+                      <tr
+                        key={file}
+                        className="transition-colors hover:bg-[#202020]/50 print:hover:bg-transparent"
+                      >
+                        <td className="whitespace-nowrap px-4 py-3 align-top font-mono text-xs text-[#FAFAFA] print:text-neutral-900">
+                          {file}
+                        </td>
+                        <td className="px-4 py-3 align-top text-xs leading-relaxed text-[#A1A1AA] sm:text-sm print:text-neutral-700">
+                          {role}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right align-top font-mono text-xs tabular-nums text-[#71717A] print:text-neutral-700">
+                          {lines}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <h2 className="text-2xl font-bitcount uppercase text-white">Mathematics used in the project</h2>
-            </div>
-            <div className="space-y-3 text-sm leading-7 text-white/70">
-              <p className="rounded-xl border border-white/8 bg-black/25 px-4 py-3"><span className="text-primary">Entropy:</span> password strength is approximated as $H = L \log_2 |\Sigma|$, where $L$ is length and $|\Sigma|$ is the allowed alphabet.</p>
-              <p className="rounded-xl border border-white/8 bg-black/25 px-4 py-3"><span className="text-primary">Expected guesses:</span> a naive brute-force search has expected work near $|\Sigma|^L / 2$ when the target is uniformly distributed.</p>
-              <p className="rounded-xl border border-white/8 bg-black/25 px-4 py-3"><span className="text-primary">TOTP:</span> codes derive from a time counter $C = \lfloor t / 30 \rfloor$ and an HMAC-based truncation step that yields a 6-digit token.</p>
-              <p className="rounded-xl border border-white/8 bg-black/25 px-4 py-3"><span className="text-primary">Privacy-preserving breach checks:</span> only a prefix of the SHA-1 digest is used for lookup, which follows the k-anonymity style used by prefix-based password breach services.</p>
-              <p className="rounded-xl border border-white/8 bg-black/25 px-4 py-3"><span className="text-primary">Recovery key derivation:</span> a SHA-256 digest of user and secret material is Base32-encoded and chunked into a readable offline artifact.</p>
-            </div>
-          </div>
-        </section>
+            </section>
 
-        <section className="mt-8 rounded-[22px] border border-white/10 bg-[rgba(18,18,20,0.82)] p-6 sm:p-7">
-          <div className="flex items-center gap-3 mb-5">
-            <div className="rounded-xl border border-primary/25 bg-primary/10 p-2 text-primary">
-              <Wrench size={18} />
-            </div>
-            <h2 className="text-2xl font-bitcount uppercase text-white">Conclusion</h2>
-          </div>
-          <div className="space-y-4 text-sm leading-7 text-white/72">
-            <p>CipherGate is a coherent security workspace with a strong center of gravity around MFA, encrypted storage, and ephemeral sharing. Its value is not in any single feature; it is in the way those features reinforce one another. Passwords live in a vault, notes are editable yet sanitized, secrets can expire after one read, chat can be controlled and audited, and the dashboard keeps the whole system visible.</p>
-            <p>The codebase is also intentionally educational. The documentation and research-paper surfaces explain not just what the system does, but why each choice exists. That includes cryptographic tradeoffs, state management, frontend composition, and the practical limitations of browser-based security. The result is a product that doubles as its own technical narrative.</p>
-            <p>As implemented, CipherGate is a realistic, maintainable security tool with a clear roadmap for future expansion. The repository already contains enough structure to support further hardening, better audit trails, richer device management, and stronger reporting without needing to re-architect the whole product.</p>
-          </div>
-        </section>
+            {/* Summary matrices: methods & mathematics */}
+            <section className="grid gap-6 border-t border-[#262626] pt-10 lg:grid-cols-2 print:border-neutral-200">
+              <div className="rounded-2xl border border-[#262626] bg-[#111111] p-6 print:border-neutral-300 print:bg-white">
+                <div className="mb-5 flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#262626] bg-[#191919] text-[#A1A1AA]">
+                    <Terminal size={16} aria-hidden="true" />
+                  </div>
+                  <h2 className="text-lg font-medium tracking-tight text-[#FAFAFA] print:text-neutral-950">
+                    Methods used in the project
+                  </h2>
+                </div>
+                <ul className="space-y-2.5 text-sm leading-relaxed text-[#A1A1AA] print:text-neutral-700">
+                  <li className="rounded-xl border border-[#262626] bg-[#090909] px-4 py-3 print:border-neutral-200 print:bg-neutral-50">
+                    Layered authentication with password verification, TOTP MFA, and time-bound reauth prompts.
+                  </li>
+                  <li className="rounded-xl border border-[#262626] bg-[#090909] px-4 py-3 print:border-neutral-200 print:bg-neutral-50">
+                    Client-server separation with Next.js pages acting as UX shells over a FastAPI API.
+                  </li>
+                  <li className="rounded-xl border border-[#262626] bg-[#090909] px-4 py-3 print:border-neutral-200 print:bg-neutral-50">
+                    Event-driven UI updates in chat through optimistic sends, presence polling, and typing indicators.
+                  </li>
+                  <li className="rounded-xl border border-[#262626] bg-[#090909] px-4 py-3 print:border-neutral-200 print:bg-neutral-50">
+                    HTML sanitization before rendering rich note and message content.
+                  </li>
+                  <li className="rounded-xl border border-[#262626] bg-[#090909] px-4 py-3 print:border-neutral-200 print:bg-neutral-50">
+                    Best-effort browser hardening to reduce casual inspection of sensitive dashboard routes.
+                  </li>
+                  <li className="rounded-xl border border-[#262626] bg-[#090909] px-4 py-3 print:border-neutral-200 print:bg-neutral-50">
+                    Ephemeral storage patterns for one-time notes and room state that should not survive indefinitely.
+                  </li>
+                </ul>
+              </div>
 
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-white/10 bg-[rgba(18,18,20,0.82)] p-6">
-          <div>
-            <p className="text-[10px] uppercase tracking-[0.28em] text-white/40">End of Paper</p>
-            <p className="mt-2 text-sm text-white/65">This page is deliberately long-form so it can serve as an internal technical report for the codebase.</p>
+              <div className="rounded-2xl border border-[#262626] bg-[#111111] p-6 print:border-neutral-300 print:bg-white">
+                <div className="mb-5 flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#262626] bg-[#191919] text-[#A1A1AA]">
+                    <Calculator size={16} aria-hidden="true" />
+                  </div>
+                  <h2 className="text-lg font-medium tracking-tight text-[#FAFAFA] print:text-neutral-950">
+                    Mathematics used in the project
+                  </h2>
+                </div>
+                <div className="space-y-2.5 text-sm leading-7 text-[#A1A1AA] print:text-neutral-700">
+                  <p className="overflow-x-auto rounded-xl border border-[#262626] bg-[#090909] px-4 py-3 print:border-neutral-200 print:bg-neutral-50">
+                    <span className="font-medium text-[#FAFAFA] print:text-neutral-950">Entropy:</span> password strength is approximated as $H = L \log_2 |\Sigma|$, where $L$ is length and $|\Sigma|$ is the allowed alphabet.
+                  </p>
+                  <p className="overflow-x-auto rounded-xl border border-[#262626] bg-[#090909] px-4 py-3 print:border-neutral-200 print:bg-neutral-50">
+                    <span className="font-medium text-[#FAFAFA] print:text-neutral-950">Expected guesses:</span> a naive brute-force search has expected work near $|\Sigma|^L / 2$ when the target is uniformly distributed.
+                  </p>
+                  <p className="overflow-x-auto rounded-xl border border-[#262626] bg-[#090909] px-4 py-3 print:border-neutral-200 print:bg-neutral-50">
+                    <span className="font-medium text-[#FAFAFA] print:text-neutral-950">TOTP:</span> codes derive from a time counter $C = \lfloor t / 30 \rfloor$ and an HMAC-based truncation step that yields a 6-digit token.
+                  </p>
+                  <p className="rounded-xl border border-[#262626] bg-[#090909] px-4 py-3 print:border-neutral-200 print:bg-neutral-50">
+                    <span className="font-medium text-[#FAFAFA] print:text-neutral-950">Privacy-preserving breach checks:</span> only a prefix of the SHA-1 digest is used for lookup, which follows the k-anonymity style used by prefix-based password breach services.
+                  </p>
+                  <p className="rounded-xl border border-[#262626] bg-[#090909] px-4 py-3 print:border-neutral-200 print:bg-neutral-50">
+                    <span className="font-medium text-[#FAFAFA] print:text-neutral-950">Recovery key derivation:</span> a SHA-256 digest of user and secret material is Base32-encoded and chunked into a readable offline artifact.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* Conclusion */}
+            <section className="border-t border-[#262626] pt-10 print:border-neutral-200">
+              <div className="mb-5 flex items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#262626] bg-[#111111] text-[#A1A1AA]">
+                  <Wrench size={16} aria-hidden="true" />
+                </div>
+                <h2 className="text-2xl font-medium tracking-tight text-[#FAFAFA] print:text-neutral-950">
+                  Conclusion
+                </h2>
+              </div>
+              <div className="max-w-[70ch] space-y-4 text-[0.95rem] leading-[1.78] text-[#A1A1AA] print:max-w-none print:text-neutral-700">
+                <p>
+                  CipherGate is a coherent security workspace with a strong center of gravity around MFA, encrypted storage, and ephemeral sharing. Its value is not in any single feature; it is in the way those features reinforce one another. Passwords live in a vault, notes are editable yet sanitized, secrets can expire after one read, chat can be controlled and audited, and the dashboard keeps the whole system visible.
+                </p>
+                <p>
+                  The codebase is also intentionally educational. The documentation and research-paper surfaces explain not just what the system does, but why each choice exists. That includes cryptographic tradeoffs, state management, frontend composition, and the practical limitations of browser-based security. The result is a product that doubles as its own technical narrative.
+                </p>
+                <p>
+                  As implemented, CipherGate is a realistic, maintainable security tool with a clear roadmap for future expansion. The repository already contains enough structure to support further hardening, better audit trails, richer device management, and stronger reporting without needing to re-architect the whole product.
+                </p>
+              </div>
+            </section>
+
+            {/* Footer */}
+            <footer className="no-print flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#262626] bg-[#111111] p-6 print:hidden">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#71717A]">
+                  End of Paper
+                </p>
+                <p className="mt-1.5 text-sm text-[#A1A1AA]">
+                  This page is deliberately long-form so it can serve as an internal technical report for the codebase.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push("/dashboard")}
+                className={`${PILL.primary} ${PILL.md}`}
+              >
+                <Shield size={14} aria-hidden="true" />
+                Back to Dashboard
+              </button>
+            </footer>
           </div>
-          <button
-            type="button"
-            onClick={() => router.push("/dashboard")}
-            className="inline-flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-4 py-2 text-xs uppercase tracking-[0.18em] text-primary transition-colors hover:bg-primary/20"
-          >
-            <Shield size={14} /> Back to Dashboard
-          </button>
         </div>
       </main>
     </div>
