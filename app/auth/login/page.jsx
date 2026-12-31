@@ -1,261 +1,141 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { 
-  Mail, 
-  Lock, 
-  Eye, 
-  EyeOff, 
-  ArrowLeft,
-  LogIn,
-  UserPlus,
-  ShieldCheck,
-  AlertCircle
-} from "lucide-react";
-
-
-import { EncryptedText } from "@/components/ui/encrypted-text";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { API_BASE_URL } from "@/lib/env";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Eye, EyeOff, ShieldCheck, AlertCircle } from "lucide-react";
+import { API_BASE_URL } from "@/lib/env";
+import Tumbler from "@/components/ui/tumbler";
+
+const FIELD = "h-12 w-full min-w-0 rounded-full border border-white/10 bg-white/[0.04] px-5 text-base text-white placeholder:text-white/35 focus:border-white/50 focus:outline-none";
 
 export default function LoginPage() {
   const router = useRouter();
   const [isLogin, setIsLogin] = useState(true);
-  const [showPassword, setShowPassword] = useState(false);
+  const [show, setShow] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [status, setStatus] = useState(null);
-  
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-    confirmPassword: ""
-  });
-
+  const [form, setForm] = useState({ email: "", password: "", confirmPassword: "" });
   const [nextPath, setNextPath] = useState("/dashboard");
 
   useEffect(() => {
-    const qs = new URLSearchParams(window.location.search || "");
-    const next = qs.get("next");
-    if (next && next.startsWith("/")) {
-      setNextPath(next);
-    }
+    const next = new URLSearchParams(window.location.search).get("next");
+    // same-site paths only: "//other.site" also starts with a slash
+    if (next && /^\/(?![\/\\])/.test(next)) setNextPath(next);
   }, []);
+
+  const field = (name) => ({
+    id: name,
+    value: form[name],
+    required: true,
+    onChange: (e) => {
+      setForm({ ...form, [name]: e.target.value });
+      setStatus(null);
+    },
+  });
 
   const handleAuth = async (e) => {
     e.preventDefault();
-    setIsLoading(true);
     setStatus(null);
-
-    
-    if (!isLogin && formData.password !== formData.confirmPassword) {
-      setStatus({ type: 'error', msg: "Passwords mismatch." });
-      setIsLoading(false);
+    if (!isLogin && form.password !== form.confirmPassword) {
+      setStatus({ type: "error", msg: "Passwords don’t match." });
       return;
     }
-
-    const endpoint = isLogin ? "/auth/login" : "/auth/register";
-
+    setIsLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: formData.email,
-          password: formData.password
-        })
+      const response = await fetch(`${API_BASE_URL}${isLogin ? "/auth/login" : "/auth/register"}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: form.email, password: form.password }),
       });
-
       const data = await response.json();
-
-      if (response.ok) {
-        if (isLogin) {
-          
-          const session = {
-            user: { id: data.user_id, email: formData.email, masterPass: formData.password },
+      if (!response.ok) {
+        setStatus({ type: "error", msg: typeof data.detail === "string" ? data.detail : "Access denied." });
+      } else if (isLogin) {
+        localStorage.setItem(
+          "cipher_session",
+          JSON.stringify({
+            user: { id: data.user_id, email: form.email, masterPass: form.password },
             time: Date.now(),
             mfaVerified: false,
-          };
-          localStorage.setItem('cipher_session', JSON.stringify(session));
-          
-          setStatus({ type: 'success', msg: "Authentication verified. Redirecting..." });
-          setTimeout(() => {
-            router.push(`/auth/mfa?next=${encodeURIComponent(nextPath)}`);
-          }, 1500);
-        } else {
-          setStatus({ type: 'success', msg: "Node initialized. You may now login." });
-          setIsLogin(true);
-        }
+          })
+        );
+        setStatus({ type: "success", msg: "Unlocked. Redirecting…" });
+        setTimeout(() => router.push(`/auth/mfa?next=${encodeURIComponent(nextPath)}`), 1500);
       } else {
-        setStatus({ type: 'error', msg: data.detail || "Access denied." });
+        setStatus({ type: "info", msg: "Account created. You can log in now." });
+        setIsLogin(true);
       }
-    } catch (err) {
-      setStatus({ type: 'error', msg: "Connection failed." });
+    } catch {
+      setStatus({ type: "error", msg: "Connection failed. Check your network and try again." });
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="bg-black min-h-screen w-full flex items-center justify-center flex-col text-white font-inconsolata px-6 relative overflow-hidden">
-      
-      {/* Background Glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-150 h-100 bg-primary/10 blur-[120px] rounded-full -z-10" />
+    <div className="flex min-h-svh flex-col bg-[#080808] font-sans text-white">
+      <header className="flex justify-center px-3 pt-3">
+        <nav className="flex w-fit items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl">
+          <Link href="/" className="rounded-full px-4 py-2 font-bitcount text-xl">CipherGate</Link>
+          <Link href="/" className="rounded-full px-4 py-2 text-sm text-white/60 hover:bg-white/10 hover:text-white">Back home</Link>
+        </nav>
+      </header>
 
-      {/* Header */}
-      <motion.div 
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="text-center mb-8"
-      >
-        <h1 className="text-primary text-4xl font-bitcount transition-all duration-200 uppercase">
-          {isLogin ? "Login to " : "Join "} 
-          <EncryptedText text="Cipher Gate" revealedClassName="text-white" revealDelayMs={100} />
+      <main className="flex flex-1 flex-col items-center px-4 pb-8">
+        <div className="relative min-h-[13rem] w-full max-w-5xl flex-1">
+          <Tumbler length={form.password.length} result={status?.type === "info" ? "idle" : status?.type || "idle"} />
+        </div>
+
+        <h1 className="mb-5 text-center text-2xl font-medium tracking-tight md:text-3xl">
+          {isLogin ? "Unlock your vault" : "Create your account"}
         </h1>
-      </motion.div>
 
-      {/* Auth Card */}
-      <motion.div 
-        layout
-        className="w-full max-w-137.5 rounded-[20px] bg-[rgba(20,19,19,0.637)] border border-white/5 p-10 backdrop-blur-xl shadow-2xl"
-      >
-        <form onSubmit={handleAuth} className="space-y-6">
-          
-          <div className="space-y-3">
-            <Label htmlFor="email" className="text-gray-400 text-lg ml-1 block">
-              Email
-            </Label>
-            <div className="relative group">
-              <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600 group-focus-within:text-primary transition-colors" size={20} />
-              <Input 
-                id="email"
-                placeholder="operator@ciphergate.net" 
-                className="h-14 bg-black/40 border-gray-600 text-xl pl-12 focus:border-primary transition-all rounded-[5px]"
-                type="email"
-                required
-                value={formData.email}
-                onChange={(e) => setFormData({...formData, email: e.target.value})}
-              />
-            </div>
+        <form onSubmit={handleAuth} className="flex w-full max-w-sm flex-col gap-3 lg:max-w-4xl lg:flex-row">
+          <label htmlFor="email" className="sr-only">Email</label>
+          <input {...field("email")} type="email" autoComplete="email" placeholder="Email" className={FIELD} />
+
+          <div className="relative w-full min-w-0">
+            <label htmlFor="password" className="sr-only">Password</label>
+            <input {...field("password")} type={show ? "text" : "password"} autoComplete={isLogin ? "current-password" : "new-password"} placeholder="Password" className={`${FIELD} pr-12`} />
+            <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Hide password" : "Show password"} className="absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-full text-white/50 hover:text-white">
+              {show ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
           </div>
 
-          <div className="space-y-3">
-            <div className="flex justify-between items-center">
-              <Label htmlFor="password" className="text-gray-400 text-lg ml-1 block">
-                Your Password
-              </Label>
-              {isLogin && (
-                <button
-                  type="button"
-                  onClick={() => router.push("/auth/recover")}
-                  className="text-[10px] uppercase tracking-[0.2em] text-gray-500 hover:text-primary transition-colors cursor-pointer"
-                >
-                  Forgot password?
-                </button>
-              )}
-            </div>
-            <div className="relative group">
-              <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600 group-focus-within:text-primary transition-colors" size={20} />
-              <Input 
-                id="password"
-                placeholder="Password" 
-                className="h-14 bg-black/40 border-gray-600 text-xl pl-12 pr-12 focus:border-primary transition-all rounded-[5px]"
-                type={showPassword ? "text" : "password"}
-                required
-                value={formData.password}
-                onChange={(e) => setFormData({...formData, password: e.target.value})}
-              />
-              <button 
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-600 hover:text-white transition-colors cursor-pointer"
-              >
-                {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-              </button>
-            </div>
-          </div>
+          {!isLogin && (
+            <>
+              <label htmlFor="confirmPassword" className="sr-only">Repeat password</label>
+              <input {...field("confirmPassword")} type={show ? "text" : "password"} autoComplete="new-password" placeholder="Repeat password" className={FIELD} />
+            </>
+          )}
 
-          <AnimatePresence mode="wait">
-            {!isLogin && (
-              <motion.div 
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                className="space-y-3 overflow-hidden"
-              >
-                <Label className="text-gray-400 text-lg ml-1 block">
-                  Verify Password
-                </Label>
-                <Input 
-                  placeholder="Repeat Password" 
-                  className="h-14 bg-black/40 border-gray-600 text-xl focus:border-primary transition-all rounded-[5px]"
-                  type="password"
-                  required
-                  value={formData.confirmPassword}
-                  onChange={(e) => setFormData({...formData, confirmPassword: e.target.value})}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          <Button 
-            disabled={isLoading}
-            className="w-full h-14 bg-primary text-black font-black uppercase tracking-[0.2em] rounded-[5px] hover:bg-white transition-all text-lg mt-4 cursor-pointer flex items-center justify-center"
-          >
-            {isLoading ? "Processing..." : isLogin ? (
-              <span className="flex items-center gap-2">Login <LogIn size={20} /></span>
-            ) : (
-              <span className="flex items-center gap-2">Register <UserPlus size={20} /></span>
-            )}
-          </Button>
+          <button type="submit" disabled={isLoading || status?.type === "success"} className="h-12 shrink-0 cursor-pointer rounded-full bg-white px-8 text-sm font-medium text-neutral-900 transition hover:bg-white/85 active:scale-[0.97] disabled:opacity-60">
+            {isLoading ? "Checking…" : isLogin ? "Unlock" : "Create account"}
+          </button>
         </form>
 
-        {/* Status Messaging */}
-        <AnimatePresence>
-          {status && (
-            <motion.div 
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className={`mt-6 p-4 border flex items-center gap-3 ${
-                status.type === 'success' 
-                  ? 'bg-green-500/5 border-green-500/20 text-green-400' 
-                  : 'bg-red-500/5 border-red-500/20 text-red-400'
-              }`}
-            >
-              {status.type === 'success' ? <ShieldCheck size={18} /> : <AlertCircle size={18} />}
-              <span className="text-xs font-bold uppercase tracking-wider">{status.msg}</span>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <p role="status" className="mt-4 flex min-h-6 items-center gap-2 text-sm text-white/75">
+          {status && (status.type === "error" ? <AlertCircle size={16} /> : <ShieldCheck size={16} />)}
+          {status?.msg}
+        </p>
 
-        {/* Auth Toggle */}
-        <div className="mt-10 text-center">
-          <button 
-            onClick={() => { setIsLogin(!isLogin); setStatus(null); }}
-            className="text-xs font-bold uppercase tracking-[0.2em] text-gray-500 hover:text-primary transition-all"
+        <div className="mt-2 flex flex-wrap justify-center gap-x-6 text-sm text-white/50">
+          {isLogin && (
+            <Link href="/auth/recover" className="py-2 hover:text-white">Forgot password?</Link>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setIsLogin(!isLogin);
+              setStatus(null);
+            }}
+            className="cursor-pointer py-2 underline underline-offset-4 hover:text-white"
           >
-            {isLogin ? (
-              <>No account? <span className="text-primary underline">Register Now</span></>
-            ) : (
-              <>Already enrolled? <span className="text-primary underline">Authenticate</span></>
-            )}
+            {isLogin ? "Create an account" : "I already have an account"}
           </button>
         </div>
-      </motion.div>
-
-      {/* Navigation */}
-      <div className="mt-12">
-        <button 
-          onClick={() => router.push('/')}
-          className="text-gray-700 hover:text-primary transition-colors flex items-center gap-2 uppercase text-[10px] font-black tracking-[0.4em] cursor-pointer"
-        >
-          <ArrowLeft size={14} /> Back to home page
-        </button>
-      </div>
+      </main>
     </div>
   );
 }

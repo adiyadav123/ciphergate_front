@@ -32,7 +32,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { API_BASE_URL, GIPHY_API_KEY } from "@/lib/env";
+import { API_BASE_URL } from "@/lib/env";
 import { consumePendingAction, verifySessionWithMfa } from "@/lib/utils";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
@@ -1448,15 +1448,12 @@ export default function ChatRoomPage() {
         setGifNotice("");
       }
       try {
-        const url = new URL("https://api.giphy.com/v1/gifs/search");
-        url.searchParams.set("api_key", GIPHY_API_KEY);
+        const url = new URL("/api/gifs", window.location.origin);
         url.searchParams.set("q", term);
-        url.searchParams.set("limit", String(GIF_PAGE_SIZE));
         url.searchParams.set("offset", String(gifOffset));
-        url.searchParams.set("rating", "pg-13");
-        url.searchParams.set("lang", "en");
 
         const res = await fetch(url.toString());
+        if (!res.ok) throw new Error("GIF search request failed.");
         const data = await res.json();
         const results = (data?.data || []).map((item) => ({
           id: item?.id || item?.images?.original?.url || item?.images?.fixed_height_small?.url || "",

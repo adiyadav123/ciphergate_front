@@ -1,234 +1,115 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { 
-  Shield, 
-  Terminal, 
-  Cpu, 
-  Lock, 
-  Smartphone, 
-  ChevronLeft,
-  ShieldAlert,
-  Fingerprint,
-  FileText,
-} from 'lucide-react';
-import { useRouter } from "next/navigation";
-import { EncryptedText } from '@/components/ui/encrypted-text';
- 
-/**
- * INTERNAL UI COMPONENTS
- * Inlined to resolve environment path errors and provide a seamless preview.
- */
+import { useState } from "react";
+import Link from "next/link";
+import Keyring from "@/components/ui/keyring";
 
-const Button = ({ children, className = "", variant = "default", ...props }) => {
-  const baseStyles = "inline-flex items-center justify-center font-medium transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none";
-  const variants = {
-    default: "bg-primary text-black hover:bg-primary/90",
-    outline: "border border-white/10 bg-transparent hover:bg-white/5 text-white",
-    ghost: "hover:bg-white/5 text-gray-400 hover:text-white"
-  };
-  const router = useRouter();
-  
-  return (
-    <button className={`${baseStyles} ${variants[variant]} ${className}`} {...props}>
-      {children}
-    </button>
-  );
-};
+const SECTIONS = [
+  {
+    id: "mission",
+    nav: "Mission",
+    title: "Core mission",
+    desc: "CipherGate is a personal security workspace. Your keys never leave your machine — everything is encrypted locally before it is stored anywhere.",
+    tech: ["AES-256-GCM", "PBKDF2-SHA256", "FastAPI"],
+  },
+  {
+    id: "encryption",
+    nav: "Encryption",
+    title: "Encryption",
+    desc: "Every secure object — passwords, notes, bookmarks — is transformed client-side. Plaintext is never transmitted.",
+    blocks: [
+      ["Key derivation", "Your master password is fed into PBKDF2 with 100,000 iterations to generate a unique 256-bit symmetric key."],
+      ["Payload isolation", "AES-GCM (Galois/Counter Mode) provides confidentiality and integrity for each encrypted snippet."],
+    ],
+  },
+  {
+    id: "auth",
+    nav: "Multi-factor",
+    title: "Multi-factor authentication",
+    desc: "MFA follows RFC 6238. Time-based one-time codes regenerate every thirty seconds.",
+    blocks: [
+      ["Seeds", "Generated with a cryptographically secure pseudo-random number generator."],
+      ["Verification", "HMAC-SHA1 signatures are calculated every 30 seconds."],
+    ],
+  },
+  {
+    id: "backend",
+    nav: "Backend",
+    title: "Backend",
+    desc: "Python services built on FastAPI with Supabase / PostgreSQL. Passwords are hashed with bcrypt.",
+    rows: [
+      ["Framework", "FastAPI (asynchronous)"],
+      ["Database logic", "Supabase / PostgreSQL"],
+      ["Security", "Bcrypt (password hashing)"],
+      ["Integrity", "k-anonymity (HIBP API)"],
+    ],
+  },
+  {
+    id: "breach",
+    nav: "Breach auditing",
+    title: "Breach auditing",
+    desc: "We never send your password to the internet. Only the first five characters of its SHA-1 hash are checked against leak databases, using the k-anonymity model.",
+  },
+];
 
+const BUILT_BY = [
+  { name: "Aditya Yadav", initials: "AY", role: "Lead cryptographic architect" },
+  { name: "Aditi Shukla", initials: "AS", role: "Security UX systems lead" },
+];
 
-
-// --- DOCS COMPONENTS ---
-
-const DocSection = ({ title, icon: Icon, children, delay = 0 }) => (
-  <motion.section 
-    initial={{ opacity: 0, x: -20 }}
-    whileInView={{ opacity: 1, x: 0 }}
-    viewport={{ once: true }}
-    transition={{ duration: 0.5, delay }}
-    className="mb-16 group"
-  >
-    <div className="flex items-center gap-3 mb-6">
-      <div className="p-2 bg-primary/10 rounded-lg text-primary border border-primary/20 group-hover:border-primary/50 transition-all">
-        <Icon size={20} />
-      </div>
-      <h2 className="text-2xl  tracking-tight uppercase text-white font-bitcount">
-        {title}
-      </h2>
-    </div>
-    <div className="pl-2 border-l border-white/5 space-y-4">
-      {children}
-    </div>
-  </motion.section>
-);
-
-const TechBadge = ({ children }) => (
-  <span className="px-2 py-1 bg-white/5 border border-white/10 rounded text-[10px] font-mono text-gray-400 uppercase tracking-widest mr-2 inline-block mb-2">
-    {children}
-  </span>
-);
+const LABELS = ["Mission", "Encryption", "MFA", "Backend", "Breach"];
+const GLASS = "border border-white/15 bg-white/[0.06] backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]";
+const PILL = "inline-flex h-10 items-center rounded-full px-4 text-sm transition duration-200 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-white";
 
 export default function Documentation() {
+  const [selected, setSelected] = useState(0);
+  const s = SECTIONS[selected];
+  const details = [...(s.blocks || []), ...(s.rows || [])];
 
-  const router = useRouter();
   return (
-    <div className="min-h-screen bg-black text-white selection:bg-primary/30 font-inconsolata">
-      
-      {/* NAVBAR */}
-      <nav className="fixed top-0 w-full z-50 border-b border-white/5 bg-black/80 backdrop-blur-md px-6 py-2">
-        <div className="max-w-5xl mx-auto flex justify-between items-center">
-          <div className="flex items-center gap-2 group cursor-pointer" onClick={() => router.push('/')}>
-            <Shield className="text-primary" size={18} />
-            <span className=" tracking-tighter text-base italic uppercase">CipherGate</span>
-          </div>
-          <Button 
-            variant="ghost" 
-            className="text-[10px] uppercase  tracking-widest text-gray-500 hover:text-primary"
-            onClick={() => router.push('/')}
-          >
-            <ChevronLeft size={14} className="mr-1" /> Return to Base
-          </Button>
+    <div className="flex h-svh flex-col overflow-hidden bg-[#080808] font-sans text-white">
+      {/* the navbar is only as wide as its contents */}
+      <header className="flex shrink-0 justify-center px-3 pt-3">
+        <nav className={`flex w-fit items-center gap-1 rounded-full p-1 ${GLASS}`}>
+          <Link href="/" className={`${PILL} font-bitcount !text-xl`}>CipherGate</Link>
+          <Link href="/" className={`${PILL} text-white/60 hover:bg-white/10 hover:text-white`}>Home</Link>
+          <Link href="/auth/login" className={`${PILL} bg-white font-medium text-neutral-900 hover:bg-white/85`}>Log in</Link>
+        </nav>
+      </header>
+
+      <main className="grid min-h-0 flex-1 grid-rows-[46%_1fr] landscape:grid-cols-[1.25fr_1fr] landscape:grid-rows-1">
+        <div className="min-h-0 min-w-0">
+          <Keyring labels={LABELS} selected={selected} onSelect={setSelected} />
         </div>
-      </nav>
 
-      {/* MAIN CONTENT */}
-      <main className="max-w-4xl mx-auto px-6 pt-32 pb-24">
-        
-        {/* HEADER */}
-        <header className="mb-20 text-center md:text-left">
-          <h1 className="text-4xl md:text-6xl  mb-4 font-bitcount">
-            <EncryptedText text="System Protocol" revealDelayMs={100} />
-          </h1>
-          <p className="text-gray-500 text-lg max-w-2xl font-mono">
-            Technical specifications and architectural overview of the CipherGate security perimeter.
-          </p>
-        </header>
-
-        {/* 1. OVERVIEW */}
-        <DocSection title="Core Mission" icon={FileText} delay={0.1}>
-          <p className="text-gray-400 leading-relaxed max-w-3xl font-mono">
-            CipherGate is designed to solve the "Trust" problem in digital storage. Unlike traditional vault services that store your keys on their servers, our architecture utilizes a <span className="text-white ">Zero-Knowledge</span> model where the server is blind to your actual data.
-          </p>
-          <div className="flex flex-wrap mt-4">
-            <TechBadge>AES-256-GCM</TechBadge>
-            <TechBadge>PBKDF2-SHA256</TechBadge>
-            <TechBadge>PYTHON FASTAPI</TechBadge>
-            <TechBadge>NEXT.JS 15</TechBadge>
+        <article className={`m-3 flex min-h-0 flex-col overflow-hidden rounded-[28px] lg:m-6 ${GLASS}`}>
+          <div className="flex shrink-0 flex-wrap gap-1 border-b border-white/10 p-2" role="group" aria-label="Topics">
+            {LABELS.map((l, i) => (
+              <button key={l} onClick={() => setSelected(i)} aria-pressed={i === selected} className={`${PILL} cursor-pointer !px-3 ${i === selected ? "bg-white text-neutral-900" : "text-white/60 hover:bg-white/10"}`}>
+                {l}
+              </button>
+            ))}
           </div>
-        </DocSection>
 
-        {/* 2. ENCRYPTION ENGINE */}
-        <DocSection title="Encryption Engine" icon={Lock} delay={0.2}>
-          <p className="text-gray-400 leading-relaxed font-mono">
-            Every secure object (Passwords, Notes, Bookmarks) undergoes local client-side transformation.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 font-mono">
-            <div className="p-5 bg-white/2 border border-white/5 rounded-xl">
-              <h4 className="text-primary  mb-2 uppercase text-xs tracking-widest">Key Derivation</h4>
-              <p className="text-xs text-gray-500 leading-relaxed">
-                Your Master Password is fed into a PBKDF2 function with 100,000 iterations to generate a unique 256-bit symmetric key.
-              </p>
-            </div>
-            <div className="p-5 bg-white/2 border border-white/5 rounded-xl">
-              <h4 className="text-primary  mb-2 uppercase text-xs tracking-widest">Payload Isolation</h4>
-              <p className="text-xs text-gray-500 leading-relaxed">
-                We use AES-GCM (Galois/Counter Mode) to ensure both confidentiality and integrity of your encrypted snippets.
-              </p>
-            </div>
+          <div key={s.id} className="min-h-0 flex-1 overflow-y-auto p-5 lg:p-10" aria-live="polite">
+            <h1 className="text-3xl font-medium tracking-tight lg:text-5xl">{s.title}</h1>
+            <p className="mt-4 leading-relaxed text-white/65">{s.desc}</p>
+            {s.tech && <p className="mt-6 font-mono text-xs leading-6 text-white/50">{s.tech.join(", ")}</p>}
+            <dl className="mt-6">
+              {details.map(([term, text]) => (
+                <div key={term} className="border-t border-white/10 py-4">
+                  <dt className="font-medium">{term}</dt>
+                  <dd className="mt-1 text-sm leading-relaxed text-white/55">{text}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
-        </DocSection>
 
-        {/* 3. TOTP ARCHITECTURE */}
-        <DocSection title="Auth Infrastructure" icon={Smartphone} delay={0.3}>
-          <p className="text-gray-400 leading-relaxed font-mono">
-            The Multi-Factor Authentication (MFA) layer complies with <span className="text-white  text-sm tracking-tighter italic">RFC 6238</span>.
+          <p className="shrink-0 border-t border-white/10 px-5 py-3 text-xs text-white/45">
+            Built by Aditi Shukla, security UX systems lead, and Aditya Yadav, lead cryptographic architect.
           </p>
-          <ul className="mt-4 space-y-3 font-mono">
-            <li className="flex items-start gap-2 text-sm text-gray-500">
-              <div className="w-1 h-1 rounded-full bg-primary mt-2 shrink-0" />
-              <span>Seeds are generated using a cryptographically secure pseudo-random number generator (CSPRNG).</span>
-            </li>
-            <li className="flex items-start gap-2 text-sm text-gray-500">
-              <div className="w-1 h-1 rounded-full bg-primary mt-2 shrink-0" />
-              <span>Real-time HMAC-SHA1 signatures are calculated every 30 seconds for verification.</span>
-            </li>
-          </ul>
-        </DocSection>
-
-        {/* 4. BACKEND STACK */}
-        <DocSection title="Microservices" icon={Terminal} delay={0.4}>
-          <p className="text-gray-400 leading-relaxed font-mono">
-            The infrastructure is powered by a high-performance Python ecosystem designed by Aditi Shukla and Aditya Yadav.
-          </p>
-          <div className="mt-6 p-6 bg-black border border-white/5 rounded-2xl font-mono text-xs text-gray-400">
-            <div className="flex gap-2 mb-2 text-primary ">
-              <span>$</span>
-              <span className="text-white">analyze --backend-stack</span>
-            </div>
-            <div className="space-y-1">
-              <p>{'>'} Framework: FastAPI (Asynchronous)</p>
-              <p>{'>'} DB Logic: Supabase / PostgreSQL</p>
-              <p>{'>'} Security: Bcrypt (Password Hashing)</p>
-              <p>{'>'} Integrity: k-Anonymity (HIBP API)</p>
-            </div>
-          </div>
-        </DocSection>
-
-        {/* 5. PRIVACY PROTOCOL */}
-        <DocSection title="Breach Auditing" icon={ShieldAlert} delay={0.5}>
-          <p className="text-gray-400 leading-relaxed font-mono">
-            To check if your passwords are leaked, we use a privacy-preserving model. We never send your password to the internet. Instead, we send the first <span className="text-white ">5 characters</span> of your SHA-1 hash to the server.
-          </p>
-        </DocSection>
-
-        {/* CTA */}
-        <motion.div 
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-          className="mt-20 pt-12 border-t border-white/5 flex flex-col items-center"
-        >
-          <p className="text-gray-500 text-xs uppercase tracking-[0.3em] mb-6 ">End of Documentation</p>
-          <Button 
-            className="bg-primary text-black  h-12 px-10 rounded-none hover:rounded-[15px] hover:bg-transparent hover:text-primary border border-primary transition-all text-xs tracking-widest uppercase cursor-pointer"
-            onClick={() => router.push('/auth/login')}
-          >
-            Login
-          </Button>
-        </motion.div>
-
+        </article>
       </main>
-
-      {/* FOOTER */}
-      <footer className="py-12 border-t border-white/5 bg-black">
-        <div className="max-w-5xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center opacity-30 grayscale transition-all hover:grayscale-0 hover:opacity-100">
-          <div className="flex items-center gap-2 mb-4 md:mb-0">
-            <Fingerprint size={20} className="text-primary" />
-            <span className="text-[10px] font-black uppercase tracking-[0.6em]">CIPHERGATE</span>
-          </div>
-          <div className="flex items-center gap-8 text-[10px]  uppercase tracking-widest text-gray-500">
-            <span>Aditi Shukla</span>
-            <span>Aditya Yadav</span>
-          </div>
-        </div>
-      </footer>
-
-      <style>{`
-        ::-webkit-scrollbar {
-          width: 4px;
-        }
-        ::-webkit-scrollbar-track {
-          background: #000;
-        }
-        ::-webkit-scrollbar-thumb {
-          background: #222;
-          border-radius: 10px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-          background: #9333ea;
-        }
-      `}</style>
     </div>
   );
 }
