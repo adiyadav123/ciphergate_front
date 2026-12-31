@@ -3,6 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  getGifClipboardPayload,
+  gifFileToDataUrl,
+} from "./gifClipboard.mjs";
+import {
   ArrowLeft,
   Link2,
   Users,
@@ -1154,6 +1158,62 @@ export default function ChatRoomPage() {
     }
   };
 
+  const handlePaste = async (e) => {
+    const clipboardData = e.clipboardData;
+    if (!clipboardData) return;
+
+    const html = clipboardData.getData("text/html");
+    const htmlSource = html
+      ? new DOMParser()
+          .parseFromString(html, "text/html")
+          .querySelector("img")
+          ?.getAttribute("src") || ""
+      : "";
+    const gifItem = Array.from(clipboardData.items || []).find(
+      (item) =>
+        item.kind === "file" &&
+        item.type.toLowerCase().split(";")[0] === "image/gif"
+    );
+    const itemFile = gifItem?.getAsFile();
+    const file =
+      itemFile ||
+      Array.from(clipboardData.files || []).find(
+        (clipboardFile) =>
+          clipboardFile.type.toLowerCase() === "image/gif"
+      ) ||
+      null;
+    const payload = getGifClipboardPayload({
+      htmlSource,
+      text: clipboardData.getData("text/plain"),
+      file,
+    });
+
+    if (!payload) return;
+    e.preventDefault();
+
+    if (payload.type === "too-large") {
+      toast.error("GIFs must be 1 MiB or smaller.");
+      return;
+    }
+
+    try {
+      const url =
+        payload.type === "file"
+          ? await gifFileToDataUrl(payload.file)
+          : payload.url;
+      await sendMessageContent(
+        `${GIF_PREFIX}${JSON.stringify({ url })}`,
+        false
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not read GIF from clipboard."
+      );
+    }
+  };
+
   const copyInviteLink = async () => {
     if (!shareUrl) return;
     await navigator.clipboard.writeText(shareUrl);
@@ -2129,7 +2189,7 @@ export default function ChatRoomPage() {
               <div className="flex-none border-t border-white/10 bg-[#090909]/85 px-3 py-3 pb-4 backdrop-blur-2xl sm:px-6">
                 <div className="mx-auto w-full max-w-5xl space-y-3">
                   {/* Formatting Toolbar */}
-                  <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.025] p-2">
+                  <div className="hidden flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.025] p-2 sm:flex">
                     {[
                       { cmd: "bold", icon: <Bold size={11} />, title: "Bold" },
                       { cmd: "italic", icon: <Italic size={11} />, title: "Italic" },
@@ -2191,6 +2251,80 @@ export default function ChatRoomPage() {
 
                   {/* Input Section */}
                   <div className="flex items-end gap-2.5">
+                    <div className="sm:hidden">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            title="Message tools"
+                            aria-label="Message tools"
+                            className={`${PILL.subtle} size-11 shrink-0 p-0`}
+                          >
+                            <MoreVertical aria-hidden="true" className="size-4" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="start"
+                          side="top"
+                          sideOffset={8}
+                          className={`max-h-[calc(100dvh-7rem)] w-56 overflow-y-auto rounded-2xl p-1.5 font-mono text-xs ${GLASS.overlay}`}
+                        >
+                          <div className="px-2 pb-1 pt-1.5 text-[10px] uppercase tracking-[0.14em] text-white/40">
+                            Message tools
+                          </div>
+                          <DropdownMenuItem
+                            onSelect={() => applyCommand("bold")}
+                            className="text-white/80 focus:bg-white/10 focus:text-white"
+                          >
+                            <Bold aria-hidden="true" />
+                            Bold
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => applyCommand("italic")}
+                            className="text-white/80 focus:bg-white/10 focus:text-white"
+                          >
+                            <Italic aria-hidden="true" />
+                            Italic
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => applyCommand("underline")}
+                            className="text-white/80 focus:bg-white/10 focus:text-white"
+                          >
+                            <Underline aria-hidden="true" />
+                            Underline
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => applyCommand("insertUnorderedList")}
+                            className="text-white/80 focus:bg-white/10 focus:text-white"
+                          >
+                            <List aria-hidden="true" />
+                            List
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={toggleTitle}
+                            className="text-white/80 focus:bg-white/10 focus:text-white"
+                          >
+                            <Heading aria-hidden="true" />
+                            Heading
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator className="my-1.5 bg-white/10" />
+                          <DropdownMenuItem
+                            onSelect={() => setPollDialogOpen(true)}
+                            className="text-white/80 focus:bg-white/10 focus:text-white"
+                          >
+                            <BarChart3 aria-hidden="true" />
+                            Create poll
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => setGifDialogOpen(true)}
+                            className="text-white/80 focus:bg-white/10 focus:text-white"
+                          >
+                            <Image aria-hidden="true" />
+                            Send GIF
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
                     <div
                       ref={editorRef}
                       contentEditable
@@ -2199,6 +2333,7 @@ export default function ChatRoomPage() {
                       onMouseUp={rememberSelection}
                       onKeyUp={rememberSelection}
                       onKeyDown={handleKeyDown}
+                      onPaste={handlePaste}
                       onInput={(e) => {
                         const html = e.currentTarget.innerHTML;
                         setInputHtml(html);
