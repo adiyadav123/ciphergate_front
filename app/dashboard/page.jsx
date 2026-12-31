@@ -38,7 +38,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { API_BASE_URL } from "@/lib/env";
+import { API_BASE_PATH } from "@/lib/api-client";
 import { getMfaMsRemaining, verifySessionWithMfa } from "@/lib/utils";
 
 const NOTE_PREVIEW_CLAMP_STYLE = {
@@ -200,8 +200,8 @@ export default function DashboardPage() {
     setLoading(true);
     try {
       const [vaultRes, quotesRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/vault/all?user_id=${userId}`),
-        fetch(`${API_BASE_URL}/misc/security-quotes`),
+        fetch(`${API_BASE_PATH}/vault/all?user_id=${userId}`),
+        fetch(`${API_BASE_PATH}/misc/security-quotes`),
       ]);
       if (vaultRes.ok) setVaultData(await vaultRes.json());
       if (quotesRes.ok) setQuotes((await quotesRes.json()).quotes || []);
@@ -214,7 +214,7 @@ export default function DashboardPage() {
 
   const initializeDashboard = async (userId) => {
     try {
-      await fetch(`${API_BASE_URL}/vault/migrate-encryption`, {
+      await fetch(`${API_BASE_PATH}/vault/migrate-encryption`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: userId }),
@@ -229,7 +229,7 @@ export default function DashboardPage() {
     e.preventDefault();
     if (!session?.user?.id || !newBookmark.title.trim() || !newBookmark.url.trim()) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/vault/bookmarks`, {
+      const res = await fetch(`${API_BASE_PATH}/vault/bookmarks`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: session?.user?.id, ...newBookmark }),
@@ -242,7 +242,7 @@ export default function DashboardPage() {
     if (!session?.user?.id) return;
     setDeletingId(id);
     try {
-      const res = await fetch(`${API_BASE_URL}/vault/bookmarks/${id}`, { method: "DELETE" });
+      const res = await fetch(`${API_BASE_PATH}/vault/bookmarks/${id}`, { method: "DELETE" });
       if (res.ok) fetchDashboardData(session?.user?.id);
     } catch (err) { console.error(err); }
     setDeletingId(null);
@@ -252,7 +252,7 @@ export default function DashboardPage() {
     e.preventDefault();
     if (!session?.user?.id || !stripHtml(newNote)) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/vault/notes`, {
+      const res = await fetch(`${API_BASE_PATH}/vault/notes`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: session?.user?.id, content: newNote }),
@@ -269,7 +269,7 @@ export default function DashboardPage() {
     if (!session?.user?.id) return;
     setDeletingId(id);
     try {
-      const res = await fetch(`${API_BASE_URL}/vault/notes/${id}`, { method: "DELETE" });
+      const res = await fetch(`${API_BASE_PATH}/vault/notes/${id}`, { method: "DELETE" });
       if (res.ok) fetchDashboardData(session?.user?.id);
     } catch (err) { console.error(err); }
     setDeletingId(null);
@@ -368,7 +368,7 @@ export default function DashboardPage() {
     if (!selectedNote || !session?.user?.id || !stripHtml(editNoteContent)) return;
     setSavingNoteId(selectedNote.id);
     try {
-      const res = await fetch(`${API_BASE_URL}/vault/notes/${selectedNote.id}`, {
+      const res = await fetch(`${API_BASE_PATH}/vault/notes/${selectedNote.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: session?.user?.id, content: editNoteContent }),
@@ -392,7 +392,7 @@ export default function DashboardPage() {
   const handleDownloadRecoveryKey = async () => {
     if (!session?.user?.id) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/auth/recovery-key?user_id=${session?.user?.id}`);
+      const res = await fetch(`${API_BASE_PATH}/auth/recovery-key?user_id=${session?.user?.id}`);
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.detail || "Unable to fetch recovery key");

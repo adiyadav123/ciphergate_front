@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { API_BASE_URL } from "@/lib/env";
+import { API_BASE_PATH } from "@/lib/api-client";
 import { verifySessionWithMfa } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 
@@ -54,7 +54,7 @@ export default function PasswordGeneratorPage() {
     setIsGenerating(true);
     setStatus(null);
     try {
-      const res = await fetch(`${API_BASE_URL}/tools/password/generate`, {
+      const res = await fetch(`${API_BASE_PATH}/tools/password/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(buildPayload(5)),
@@ -83,7 +83,7 @@ export default function PasswordGeneratorPage() {
     if (!baseString.trim()) return;
     setShufflingId(id);
     try {
-      const res = await fetch(`${API_BASE_URL}/tools/password/generate`, {
+      const res = await fetch(`${API_BASE_PATH}/tools/password/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(buildPayload(1)),

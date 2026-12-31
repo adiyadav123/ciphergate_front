@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ShieldCheck, AlertCircle } from "lucide-react";
-import { API_BASE_URL } from "@/lib/env";
+import { API_BASE_PATH } from "@/lib/api-client";
 import Tumbler from "@/components/ui/tumbler";
 
 const FIELD = "h-12 w-full min-w-0 rounded-full border border-white/10 bg-white/[0.04] px-5 text-base text-white placeholder:text-white/35 focus:border-white/50 focus:outline-none";
@@ -43,7 +43,7 @@ export default function LoginPage() {
     }
     setIsLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}${isLogin ? "/auth/login" : "/auth/register"}`, {
+      const response = await fetch(`${API_BASE_PATH}${isLogin ? "/auth/login" : "/auth/register"}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: form.email, password: form.password }),

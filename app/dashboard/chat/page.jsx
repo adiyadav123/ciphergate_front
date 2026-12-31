@@ -32,7 +32,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { API_BASE_URL } from "@/lib/env";
+import { API_BASE_PATH } from "@/lib/api-client";
 import { consumePendingAction, verifySessionWithMfa } from "@/lib/utils";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
@@ -244,8 +244,8 @@ export default function ChatRoomPage() {
     const leaveOnUnload = () => {
       if (!roomId || !chatSessionId) return;
       navigator.sendBeacon(
-        `${API_BASE_URL}/chat/rooms/${roomId}/leave`,
-        JSON.stringify({ session_id: chatSessionId })
+        `${API_BASE_PATH}/chat/rooms/${roomId}/leave`,
+        new Blob([JSON.stringify({ session_id: chatSessionId })], { type: "application/json" })
       );
     };
     window.addEventListener("beforeunload", leaveOnUnload);
@@ -286,7 +286,7 @@ export default function ChatRoomPage() {
       setRoomError(null);
     }
     try {
-      const res = await fetch(`${API_BASE_URL}/chat/rooms/${rid}/join`, {
+      const res = await fetch(`${API_BASE_PATH}/chat/rooms/${rid}/join`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: uid, passcode: passcode || undefined }),
@@ -386,7 +386,7 @@ export default function ChatRoomPage() {
   const fetchChatHistory = async (userId) => {
     if (!userId) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/chat/rooms/user/${userId}`, { cache: "no-store" });
+      const res = await fetch(`${API_BASE_PATH}/chat/rooms/user/${userId}`, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setChatRooms(data.rooms || []);
@@ -405,7 +405,7 @@ export default function ChatRoomPage() {
     }
     setBusy(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/chat/rooms`, {
+      const res = await fetch(`${API_BASE_PATH}/chat/rooms`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: session?.user?.id, invite_policy: "link" }),
@@ -437,7 +437,7 @@ export default function ChatRoomPage() {
   const fetchState = async (rid = roomId, sid = chatSessionId) => {
     if (!rid || !sid) return false;
     try {
-      const res = await fetch(`${API_BASE_URL}/chat/rooms/${rid}/state?session_id=${sid}`, { cache: "no-store" });
+      const res = await fetch(`${API_BASE_PATH}/chat/rooms/${rid}/state?session_id=${sid}`, { cache: "no-store" });
       if (!res.ok) {
         if (res.status === 410) {
           const data = await res.json().catch(() => ({}));
@@ -481,7 +481,7 @@ export default function ChatRoomPage() {
   const fetchMessages = async (rid = roomId, sid = chatSessionId, joined = joinedAt) => {
     if (!rid || !sid) return false;
     try {
-      const res = await fetch(`${API_BASE_URL}/chat/rooms/${rid}/messages?session_id=${sid}`, { cache: "no-store" });
+      const res = await fetch(`${API_BASE_PATH}/chat/rooms/${rid}/messages?session_id=${sid}`, { cache: "no-store" });
       if (!res.ok) return false;
       const data = await res.json();
       const list = data.messages || [];
@@ -544,7 +544,7 @@ export default function ChatRoomPage() {
     }
     const actionSessionId = chatSessionId || "admin-action";
     try {
-      const res = await fetch(`${API_BASE_URL}/chat/rooms/${roomId}/settings`, {
+      const res = await fetch(`${API_BASE_PATH}/chat/rooms/${roomId}/settings`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -575,7 +575,7 @@ export default function ChatRoomPage() {
     });
     if (!valid) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/chat/rooms/${targetRoomId}/settings`, {
+      const res = await fetch(`${API_BASE_PATH}/chat/rooms/${targetRoomId}/settings`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -616,7 +616,7 @@ export default function ChatRoomPage() {
       return;
     }
     try {
-      const res = await fetch(`${API_BASE_URL}/chat/rooms/${roomId}/settings`, {
+      const res = await fetch(`${API_BASE_PATH}/chat/rooms/${roomId}/settings`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -652,7 +652,7 @@ export default function ChatRoomPage() {
     }
     const actionSessionId = chatSessionId || "admin-action";
     try {
-      const res = await fetch(`${API_BASE_URL}/chat/rooms/${roomId}/settings`, {
+      const res = await fetch(`${API_BASE_PATH}/chat/rooms/${roomId}/settings`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -688,7 +688,7 @@ export default function ChatRoomPage() {
     const targetUserId = (targetUserIdInput || "").trim();
     if (!targetUserId) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/chat/rooms/${roomId}/approvals`, {
+      const res = await fetch(`${API_BASE_PATH}/chat/rooms/${roomId}/approvals`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -872,7 +872,7 @@ export default function ChatRoomPage() {
   const sendTypingState = async (isTyping) => {
     if (!session?.user?.id || !roomId || !chatSessionId) return;
     try {
-      await fetch(`${API_BASE_URL}/chat/rooms/${roomId}/typing`, {
+      await fetch(`${API_BASE_PATH}/chat/rooms/${roomId}/typing`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: session.user.id, session_id: chatSessionId, is_typing: Boolean(isTyping) }),
@@ -1008,13 +1008,13 @@ export default function ChatRoomPage() {
     setMessages((prev) => [...prev, optimisticMessage]);
 
     try {
-      let res = await fetch(`${API_BASE_URL}/chat/rooms/${roomId}/messages`, {
+      let res = await fetch(`${API_BASE_PATH}/chat/rooms/${roomId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: session?.user?.id, session_id: chatSessionId, content: outgoingContent }),
       });
       if (!res.ok && res.status >= 500) {
-        res = await fetch(`${API_BASE_URL}/chat/rooms/${roomId}/messages`, {
+        res = await fetch(`${API_BASE_PATH}/chat/rooms/${roomId}/messages`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ user_id: session?.user?.id, session_id: chatSessionId, content: outgoingContent }),
@@ -1065,7 +1065,7 @@ export default function ChatRoomPage() {
     if (!messageId || !session?.user?.id || !roomId || !chatSessionId) return;
     if (messageReadByUser[messageId]) return;
     try {
-      await fetch(`${API_BASE_URL}/chat/rooms/${roomId}/messages/${messageId}/read`, {
+      await fetch(`${API_BASE_PATH}/chat/rooms/${roomId}/messages/${messageId}/read`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: session.user.id, session_id: chatSessionId }),
@@ -1142,7 +1142,7 @@ export default function ChatRoomPage() {
     const actionSessionId = chatSessionId || "admin-action";
     const reason = (reasonInput || "Deleted by owner").trim() || "Deleted by owner";
     try {
-      const res = await fetch(`${API_BASE_URL}/chat/rooms/${roomId}`, {
+      const res = await fetch(`${API_BASE_PATH}/chat/rooms/${roomId}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: session?.user?.id, session_id: actionSessionId, deletion_reason: reason }),
@@ -1170,7 +1170,7 @@ export default function ChatRoomPage() {
     if (!session?.user?.id || !targetRoomId) return;
     const reason = (reasonInput || "Deleted by owner").trim() || "Deleted by owner";
     try {
-      const res = await fetch(`${API_BASE_URL}/chat/rooms/${targetRoomId}`, {
+      const res = await fetch(`${API_BASE_PATH}/chat/rooms/${targetRoomId}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

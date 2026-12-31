@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowLeft, Check, Clock3, Copy, KeyRound, ShieldAlert } from "lucide-react";
-import { API_BASE_URL } from "@/lib/env";
+import { API_BASE_PATH } from "@/lib/api-client";
 import { verifySessionWithMfa } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import {
@@ -49,7 +49,7 @@ export default function OneTimeSecretsPage() {
       const params = new URLSearchParams();
       if (userId) params.set("user_id", userId);
       const query = params.toString();
-      const url = `${API_BASE_URL}/secrets/one-time/${token}${query ? `?${query}` : ""}`;
+      const url = `${API_BASE_PATH}/secrets/one-time/${token}${query ? `?${query}` : ""}`;
       const res = await fetch(url, { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
@@ -96,7 +96,7 @@ export default function OneTimeSecretsPage() {
     setCreatingSecret(true);
     setSecretStatus("");
     try {
-      const res = await fetch(`${API_BASE_URL}/secrets/one-time`, {
+      const res = await fetch(`${API_BASE_PATH}/secrets/one-time`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

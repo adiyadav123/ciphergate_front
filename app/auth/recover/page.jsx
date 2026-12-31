@@ -6,7 +6,7 @@ import { ArrowLeft, KeyRound, ShieldCheck, AlertCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { API_BASE_URL } from "@/lib/env";
+import { API_BASE_PATH } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 
 export default function RecoverPage() {
@@ -31,7 +31,7 @@ export default function RecoverPage() {
 
     setIsLoading(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/auth/recovery/reset`, {
+      const res = await fetch(`${API_BASE_PATH}/auth/recovery/reset`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

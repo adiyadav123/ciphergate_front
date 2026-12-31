@@ -26,7 +26,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { API_BASE_URL } from "@/lib/env";
+import { API_BASE_PATH } from "@/lib/api-client";
 import { verifySessionWithMfa } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 
@@ -64,7 +64,7 @@ export default function AuthenticatorPage() {
   const fetchAuthenticators = async (userId) => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/vault/all?user_id=${userId}`);
+      const res = await fetch(`${API_BASE_PATH}/vault/all?user_id=${userId}`);
       if (res.ok) {
         const data = await res.json();
         setAuthenticators(data.auths || []);
@@ -80,7 +80,7 @@ export default function AuthenticatorPage() {
   const fetchAuthenticatorCodes = async (userId) => {
     try {
       const res = await fetch(
-        `${API_BASE_URL}/vault/authenticator/codes?user_id=${userId}&t=${Date.now()}`,
+        `${API_BASE_PATH}/vault/authenticator/codes?user_id=${userId}&t=${Date.now()}`,
         { cache: "no-store" }
       );
       if (!res.ok) return;
@@ -104,7 +104,7 @@ export default function AuthenticatorPage() {
     if (!session?.user?.id || !formData.issuer.trim() || !formData.secret_key.trim()) return;
 
     try {
-      const res = await fetch(`${API_BASE_URL}/vault/authenticator`, {
+      const res = await fetch(`${API_BASE_PATH}/vault/authenticator`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -132,7 +132,7 @@ export default function AuthenticatorPage() {
   const handleDeleteAuthenticator = async (id) => {
     if (!session?.user?.id) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/vault/authenticator/${id}`, {
+      const res = await fetch(`${API_BASE_PATH}/vault/authenticator/${id}`, {
         method: "DELETE",
       });
 
@@ -153,7 +153,7 @@ export default function AuthenticatorPage() {
   const handleShowQr = async (authId) => {
     if (!session?.user?.id) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/vault/authenticator/${authId}/qr?user_id=${session?.user?.id}`);
+      const res = await fetch(`${API_BASE_PATH}/vault/authenticator/${authId}/qr?user_id=${session?.user?.id}`);
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.detail || "Unable to generate QR preview");
@@ -193,7 +193,7 @@ export default function AuthenticatorPage() {
     const imageData = canvas.toDataURL("image/png");
 
     try {
-      const res = await fetch(`${API_BASE_URL}/tools/authenticator/scan-qr`, {
+      const res = await fetch(`${API_BASE_PATH}/tools/authenticator/scan-qr`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ image_data: imageData }),

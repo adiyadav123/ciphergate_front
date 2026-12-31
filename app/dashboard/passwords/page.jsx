@@ -33,7 +33,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import zxcvbn from "zxcvbn";
-import { API_BASE_URL } from "@/lib/env";
+import { API_BASE_PATH } from "@/lib/api-client";
 import { verifySessionWithMfa } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 
@@ -153,7 +153,7 @@ export default function PasswordManagerPage() {
     const debounceTimer = setTimeout(async () => {
       try {
         
-        const res = await fetch(`${API_BASE_URL}/tools/ai-crack-estimate`, {
+        const res = await fetch(`${API_BASE_PATH}/tools/ai-crack-estimate`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -192,7 +192,7 @@ export default function PasswordManagerPage() {
   const fetchPasswords = async (userId) => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/vault/all?user_id=${userId}`);
+      const res = await fetch(`${API_BASE_PATH}/vault/all?user_id=${userId}`);
       if (res.ok) {
         const data = await res.json();
         setPasswords(data.passwords || []);
@@ -209,7 +209,7 @@ export default function PasswordManagerPage() {
     if (!session?.user?.id || !formData.site_name.trim() || !formData.password.trim()) return;
 
     try {
-      const res = await fetch(`${API_BASE_URL}/vault/passwords`, {
+      const res = await fetch(`${API_BASE_PATH}/vault/passwords`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -238,7 +238,7 @@ export default function PasswordManagerPage() {
   const handleDeletePassword = async (id) => {
     if (!session?.user?.id) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/vault/passwords/${id}`, {
+      const res = await fetch(`${API_BASE_PATH}/vault/passwords/${id}`, {
         method: "DELETE",
       });
 
@@ -253,7 +253,7 @@ export default function PasswordManagerPage() {
   const checkBreachedPasswords = async () => {
     setChecking(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/tools/audit?user_id=${session?.user?.id}`);
+      const res = await fetch(`${API_BASE_PATH}/tools/audit?user_id=${session?.user?.id}`);
       if (res.ok) {
         const data = await res.json();
         setBreachedIds(new Set(data.breached_ids || []));
