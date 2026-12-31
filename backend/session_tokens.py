@@ -80,5 +80,7 @@ def verify_credential(
         raise jwt.InvalidTokenError("Credential was issued in the future")
     if expires_at <= current_time:
         raise jwt.ExpiredSignatureError("Credential has expired")
+    if expires_at - issued_at > _PURPOSE_LIFETIMES_SECONDS[expected_purpose]:
+        raise jwt.InvalidTokenError("Credential exceeds the purpose lifetime")
 
     return claims

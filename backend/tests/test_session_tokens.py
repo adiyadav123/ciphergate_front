@@ -66,6 +66,25 @@ class SessionTokenTests(unittest.TestCase):
         with self.assertRaises(jwt.ExpiredSignatureError):
             verify_credential(token, "pre_auth", SIGNING_SECRET, now=1_600)
 
+    def test_rejects_credential_exceeding_purpose_lifetime(self):
+        now = int(time.time())
+        token = jwt.encode(
+            {
+                "sub": "user-123",
+                "purpose": "access",
+                "sid": "session-456",
+                "iat": now,
+                "exp": now + 604_800,
+                "iss": "ciphergate",
+                "aud": "ciphergate-api",
+            },
+            SIGNING_SECRET,
+            algorithm="HS256",
+        )
+
+        with self.assertRaises(jwt.InvalidTokenError):
+            verify_credential(token, "access", SIGNING_SECRET, now=now)
+
     def test_uses_configured_purpose_lifetimes(self):
         now = int(time.time())
         expected_lifetimes = {
